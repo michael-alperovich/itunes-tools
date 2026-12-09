@@ -1,8 +1,11 @@
-"""Exceptions raised by ``ItunesClient``.
+"""Exceptions raised by the shared clients.
 
-Every exception derives from ``ItunesClientError``, so callers such as a UI can handle all
-client failures, including COM failures, with a single ``except ItunesClientError``.
+Each client has one base class, so callers such as a UI can handle all its failures with a single
+``except``: ``ItunesClientError`` for ``ItunesClient`` (COM failures included) and ``TagClientError`` for
+``TagClient``.
 """
+
+from pathlib import Path
 
 from itunes_tools.common.models import ItunesPersistentID
 
@@ -71,3 +74,31 @@ class TrackNotFoundError(ItunesClientError):
         self.persistent_ids = persistent_ids
         ids = ", ".join(persistent_id.to_hex() for persistent_id in persistent_ids)
         super().__init__(f"These songs are no longer in the iTunes library: {ids}. Refresh the playlist to drop them.")
+
+
+class TagClientError(Exception):
+    """Base class for all errors raised by ``TagClient``."""
+
+
+class AudioFileNotFoundError(TagClientError):
+    """Raised when an audio file does not exist."""
+
+    def __init__(self, path: Path):
+        self.path = path
+        super().__init__(f"The audio file {path} does not exist")
+
+
+class UnsupportedAudioFormatError(TagClientError):
+    """Raised for a file whose extension is not one the tag client reads (``.m4a``, ``.mp3``)."""
+
+    def __init__(self, path: Path):
+        self.path = path
+        super().__init__(f"Cannot read tags of {path}: only .m4a and .mp3 files are supported")
+
+
+class TagReadError(TagClientError):
+    """Raised when an audio file cannot be read or parsed. The original error is available as ``__cause__``."""
+
+    def __init__(self, path: Path, reason: str):
+        self.path = path
+        super().__init__(f"Cannot read tags of {path}: {reason}")

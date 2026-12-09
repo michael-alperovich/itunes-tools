@@ -6,7 +6,7 @@ Pydantic will b
 
 Applications will include:
 - iTunes playlist manual sorter (see *Playlist sorter* below)
-- iLibrarian: metadata editor, verifier and new song importer (planned; see *iLibrarian* below)
+- iLibrarian: metadata editor, verifier and new song importer (in progress; see *iLibrarian* below)
 - iTunes to Spotify sync (bidirectional; planned)
 
 ### Vision
@@ -140,18 +140,36 @@ playlist in iTunes with the songs in the current sorting order. The original pla
 is. The name must not be used by any existing playlist; a taken name is rejected and nothing is
 created.
 
-### iLibrarian (planned)
+### iLibrarian
 
 iLibrarian merges the planned metadata verifier and new song importer into one application. It shows all
 metadata of one song at a time and steps through a queue: an iTunes playlist, a folder of new songs to
 import, or library songs whose iLibrarian metadata is missing or was changed outside it. Its goal is tidy
 metadata that matches Spotify, for the planned sync. A CLI will run the same import unattended (step 2 of
-the *Vision*). Nothing of it is implemented yet.
+the *Vision*).
 
-The design, its decisions and use cases UC-9 to UC-26 are in
-[ADR 001](docs/adrs/001-ilibrarian.md); each use case is a GitHub issue with the `librarian` label
-(#10 to #27). The ADR also lists the library contract rules and the custom metadata format iLibrarian will
-add to the sections above when they are implemented.
+Run it from the repository root (see *Setup* below):
+
+```powershell
+uv run --directory src python -m itunes_tools.librarian
+```
+
+So far it only displays (UC-9); nothing is written to iTunes or to files:
+
+- **Load playlist** lists the iTunes playlists and loads the chosen one as the queue, caching its artwork
+  like the sorter. The queue control shows the playlist name and the position `n / N`; the arrows move to
+  the previous or next song, and the search box jumps to a song by any part of its name or artist.
+- The **song view** shows the artwork, the iTunes fields, the file's own information read with `mutagen`
+  (format, codec, bitrate, sample rate, duration, pictures, and every tag frame, including comments and
+  tracking data), and the iLibrarian metadata kept in the song's comment.
+- The **metadata status** is grey when the song has no valid iLibrarian metadata, yellow when its fields
+  or picture changed outside iLibrarian, and green when it is intact.
+- The **player** plays the current song and stops at its end; its previous and next buttons are disabled.
+
+The design and its decisions are in [ADR 001](docs/adrs/001-ilibrarian.md). The use cases (UC-9 to UC-26)
+are GitHub issues with the `librarian` label (#10 to #27), which are their source of truth; the ADR only
+links to them. The ADR also lists the library contract rules and the custom metadata format iLibrarian will
+add to the sections above when it starts writing metadata.
 
 ### Development
 

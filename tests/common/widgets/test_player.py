@@ -4,6 +4,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+from PySide6.QtMultimedia import QMediaPlayer
 from PySide6.QtWidgets import QApplication
 
 from itunes_tools.common.artwork_cache import ArtworkCache
@@ -61,6 +62,33 @@ def test_stop_unloads_the_song(tmp_path, make_song):
 
     assert player.current_song() is None
     assert current_songs == [None]
+
+
+def test_navigation_buttons_follow_the_song_unless_disabled(tmp_path, make_song):
+    player = PlayerWidget(ArtworkCache(tmp_path))
+    player_without_navigation = PlayerWidget(ArtworkCache(tmp_path), navigation_enabled=False)
+
+    player.play(make_song(1))
+    player_without_navigation.play(make_song(1))
+
+    assert player._next_button.isEnabled() and player._previous_button.isEnabled()
+    assert not player_without_navigation._next_button.isEnabled()
+    assert not player_without_navigation._previous_button.isEnabled()
+    assert player_without_navigation._play_pause_button.isEnabled()
+
+
+def test_load_shows_the_song_without_playing_it(tmp_path, make_song):
+    song = make_song(1, name="Loaded", location=write_silent_wav(tmp_path / "song.wav", seconds=1))
+    player = PlayerWidget(ArtworkCache(tmp_path))
+    player._volume_slider.setValue(0)
+
+    player.load(song)
+    QApplication.processEvents()
+
+    assert player.current_song() == song
+    assert player._title_label.text() == "Loaded"
+    assert player._media_player.playbackState() == QMediaPlayer.PlaybackState.StoppedState
+    player.stop()
 
 
 def write_silent_wav(path: Path, seconds: int) -> Path:

@@ -1,3 +1,5 @@
+import hashlib
+
 UINT32_MASK = 0xFFFFFFFF
 INT32_SIGN_BIT = 0x80000000
 UINT32_MOD = 0x100000000
@@ -22,3 +24,11 @@ def from_persistent_id(persistent_id: str) -> tuple[int, int]:
     if low & INT32_SIGN_BIT:
         low -= UINT32_MOD
     return high, low
+
+
+SHORT_HASH_LENGTH = 16
+
+
+def short_sha256(data: bytes) -> str:
+    """Return the first 16 hex digits of the SHA-256 of ``data``, the hash length iLibrarian stores (ADR 001, D4)."""
+    return hashlib.sha256(data).hexdigest()[:SHORT_HASH_LENGTH]

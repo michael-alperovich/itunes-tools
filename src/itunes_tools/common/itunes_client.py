@@ -210,6 +210,7 @@ class ItunesClient:
             modification_date=_to_utc_datetime(track_com.ModificationDate),
             location=location,
             artwork_count=track_com.Artwork.Count,
+            comment=track_com.Comment,
         )
 
 

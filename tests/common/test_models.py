@@ -73,6 +73,13 @@ def test_song_accepts_valid_fields():
     assert song.duration == 215
 
 
+def test_song_comment_defaults_to_empty_for_dumps_written_without_it():
+    old_dump = make_song().model_dump(mode="json")
+    del old_dump["comment"]
+
+    assert Song.model_validate(old_dump).comment == ""
+
+
 def test_song_requires_all_fields():
     with pytest.raises(ValidationError):
         Song(id=ItunesPersistentID(high=1, low=2), name="Song")

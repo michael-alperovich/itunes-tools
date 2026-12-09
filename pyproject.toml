@@ -3,6 +3,7 @@ name = "itunes-tools"
 version = "0.1.0"
 requires-python = ">=3.14"
 dependencies = [
+    "mutagen>=1.48.1",
     "pydantic>=2.13.5",
     "pyside6>=6.12.0",
     "pywin32>=312",

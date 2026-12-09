@@ -22,7 +22,9 @@ import pytest
 import win32com.client
 from PySide6.QtWidgets import QApplication
 
+from itunes_tools.common.exceptions import AudioFileNotFoundError, TagClientError
 from itunes_tools.common.models import ItunesPersistentID, Song
+from itunes_tools.common.tags import FileInfo
 
 
 class FakeComCollection:
@@ -138,6 +140,7 @@ def make_com_track() -> Callable[..., SimpleNamespace]:
         location: str = FAKE_LOCATION,
         kind: int = TRACK_KIND_FILE,
         artworks: Iterable[FakeArtwork] = (),
+        comment: str = "",
     ) -> SimpleNamespace:
         track = SimpleNamespace(
             persistent_ids=(high, low),
@@ -153,6 +156,7 @@ def make_com_track() -> Callable[..., SimpleNamespace]:
             DateAdded=date_added,
             ModificationDate=modification_date,
             Artwork=FakeComCollection(artworks),
+            Comment=comment,
         )
         if kind == TRACK_KIND_FILE:
             track.AlbumArtist = album_artist
@@ -230,6 +234,7 @@ def make_song() -> Callable[..., Song]:
         album: str = "Album",
         duration: int = 180,
         location: Path | None = None,
+        comment: str = "",
     ) -> Song:
         return Song(
             id=ItunesPersistentID(high=0, low=low),
@@ -246,6 +251,61 @@ def make_song() -> Callable[..., Song]:
             modification_date=FAKE_MODIFICATION_DATE,
             location=location,
             artwork_count=0,
+            comment=comment,
         )
+
+    return factory
+
+
+class FakeTagClient:
+    """Stand-in for ``TagClient``: returns the ``FileInfo`` or raises the error set for a path.
+
+    Paths with nothing set raise ``AudioFileNotFoundError``, like a missing file.
+    """
+
+    def __init__(self):
+        self.results: dict[Path, FileInfo | TagClientError] = {}
+
+    def read_file_info(self, path: Path) -> FileInfo:
+        result = self.results.get(path, AudioFileNotFoundError(path))
+        if isinstance(result, TagClientError):
+            raise result
+        return result
+
+
+@pytest.fixture
+def fake_tag_client() -> FakeTagClient:
+    """Return a ``FakeTagClient``; set ``results[path]`` to a ``FileInfo`` or a ``TagClientError``."""
+    return FakeTagClient()
+
+
+@pytest.fixture
+def make_file_info() -> Callable[..., FileInfo]:
+    """Return a factory for ``FileInfo`` models of a 3-minute AAC file, without tags unless given."""
+
+    def factory(path: Path, picture_hashes: Iterable[str] = (), **overrides: Any) -> FileInfo:
+        fields: dict[str, Any] = {
+            "path": path,
+            "format": "MPEG-4 audio",
+            "codec": "AAC LC",
+            "bitrate_kbps": 256,
+            "sample_rate_hz": 44100,
+            "channels": 2,
+            "duration_seconds": 180.0,
+            "pictures": [
+                {
+                    "mime_type": "image/jpeg",
+                    "size_bytes": 1000,
+                    "picture_hash": picture_hash,
+                    "width": 600,
+                    "height": 600,
+                }
+                for picture_hash in picture_hashes
+            ],
+            "comment_frames": [],
+            "other_frames": [],
+        }
+        fields.update(overrides)
+        return FileInfo.model_validate(fields)
 
     return factory

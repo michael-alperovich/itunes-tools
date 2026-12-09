@@ -3,7 +3,8 @@
 The player plays one song at a time with Qt Multimedia, straight from ``Song.location``; iTunes is not
 involved. It does not know any play order: when a song ends it emits ``songFinished``, and its *Next* and
 *Previous* buttons emit ``nextRequested`` and ``previousRequested``. The application decides which song
-plays next and calls ``play`` again.
+plays next and calls ``play`` again. An application that steps through songs itself can disable *Next* and
+*Previous* (``navigation_enabled=False``) and ``load`` a song without playing it.
 
 Layout, left to right: artwork; the title, ``artist – album`` and a seek bar with elapsed and remaining
 time; then the previous / play-pause / next buttons and the volume.
@@ -63,9 +64,16 @@ class PlayerWidget(QWidget):
     playbackFailed = Signal(str)
     """A song cannot be played (no file, unreadable file); the message names the song."""
 
-    def __init__(self, artwork_cache: ArtworkCache, parent: QWidget | None = None) -> None:
+    def __init__(
+        self, artwork_cache: ArtworkCache, navigation_enabled: bool = True, parent: QWidget | None = None
+    ) -> None:
+        """
+        :param navigation_enabled: Enable the *Next* and *Previous* buttons. When ``False`` they stay
+            disabled, for applications that move between songs with controls of their own.
+        """
         super().__init__(parent)
         self._artwork_cache = artwork_cache
+        self._navigation_enabled = navigation_enabled
         self._song: Song | None = None
         # Where to start the song once its file has loaded (seeking before that is ignored by Qt).
         # Exactly one of the two is set while a song loads, and both are None after the start.
@@ -89,11 +97,18 @@ class PlayerWidget(QWidget):
 
     def play(self, song: Song, start_ms: int = 0) -> None:
         """Play ``song`` from ``start_ms`` milliseconds, replacing the current song."""
-        self._start(song, start_ms=start_ms, seconds_from_end=None)
+        self._start(song, start_ms=start_ms, seconds_from_end=None, autoplay=True)
+
+    def load(self, song: Song) -> None:
+        """Show ``song`` and load its file without playing it, replacing the current song.
+
+        The play button then starts it from the beginning.
+        """
+        self._start(song, start_ms=0, seconds_from_end=None, autoplay=False)
 
     def play_last_seconds(self, song: Song, seconds: int = 10) -> None:
         """Play the last ``seconds`` of ``song`` (all of it if it is shorter)."""
-        self._start(song, start_ms=None, seconds_from_end=seconds)
+        self._start(song, start_ms=None, seconds_from_end=seconds, autoplay=True)
 
     @Slot()
     def toggle_play_pause(self) -> None:
@@ -208,8 +223,10 @@ class PlayerWidget(QWidget):
             self._title_label.setText(song.name)
             self._details_label.setText(f"{song.artist} – {song.album}")
         has_song = song is not None
-        for widget in (self._previous_button, self._play_pause_button, self._next_button, self._seek_slider):
+        for widget in (self._play_pause_button, self._seek_slider):
             widget.setEnabled(has_song)
+        for widget in (self._previous_button, self._next_button):
+            widget.setEnabled(has_song and self._navigation_enabled)
         self._seek_slider.setRange(0, 0)
         self._show_position(0)
 
@@ -228,7 +245,7 @@ class PlayerWidget(QWidget):
         self._media_player.playbackStateChanged.connect(self._on_playback_state_changed)
         self._media_player.errorOccurred.connect(self._on_error)
 
-    def _start(self, song: Song, start_ms: int | None, seconds_from_end: int | None) -> None:
+    def _start(self, song: Song, start_ms: int | None, seconds_from_end: int | None, autoplay: bool) -> None:
         self._media_player.stop()
         self._song = song
         self._pending_start_ms = start_ms
@@ -244,7 +261,8 @@ class PlayerWidget(QWidget):
         # Setting the same file again (replaying the current song) does not reload it, so durationChanged
         # does not come; take the known duration now. For a new file it is 0 until durationChanged.
         self._on_duration_changed(self._media_player.duration())
-        self._media_player.play()
+        if autoplay:
+            self._media_player.play()
 
     @Slot(QMediaPlayer.MediaStatus)
     def _on_media_status_changed(self, status: QMediaPlayer.MediaStatus) -> None:

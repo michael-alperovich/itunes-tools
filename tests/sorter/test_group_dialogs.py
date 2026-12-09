@@ -9,13 +9,13 @@ NAMES = ["Winter 2017", "Spring 2017", "Summer 2017", "Fall 2017", "Ballads"]
 
 
 def test_picker_shows_all_names_without_search_text():
-    dialog = GroupPickerDialog(NAMES)
+    dialog = GroupPickerDialog(NAMES, "Song")
 
     assert dialog.shown_names() == NAMES
 
 
 def test_picker_search_is_case_insensitive_and_matches_anywhere_in_the_name():
-    dialog = GroupPickerDialog(NAMES)
+    dialog = GroupPickerDialog(NAMES, "Song")
 
     dialog.set_search_text("ALL")
 
@@ -23,7 +23,7 @@ def test_picker_search_is_case_insensitive_and_matches_anywhere_in_the_name():
 
 
 def test_picker_chooses_the_first_shown_name_when_none_is_selected():
-    dialog = GroupPickerDialog(NAMES)
+    dialog = GroupPickerDialog(NAMES, "Song")
 
     dialog.set_search_text("summer")
     dialog.accept()
@@ -33,7 +33,7 @@ def test_picker_chooses_the_first_shown_name_when_none_is_selected():
 
 
 def test_picker_stays_open_when_the_search_hides_every_name():
-    dialog = GroupPickerDialog(NAMES)
+    dialog = GroupPickerDialog(NAMES, "Song")
 
     dialog.set_search_text("autumn")
     dialog.accept()

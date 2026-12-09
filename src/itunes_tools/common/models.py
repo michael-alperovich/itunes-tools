@@ -55,6 +55,11 @@ class Song(BaseModel):
         description="The audio file, or None when iTunes cannot find it or the track has no local file."
     )
     artwork_count: int = Field(ge=0, description="The number of artwork images attached to the song.")
+    comment: str = Field(
+        default="",
+        description="The song's comment; for songs managed by iLibrarian, its JSON metadata. Defaults to empty "
+        "so sorter files written before the field existed stay valid.",
+    )
 
 
 class Playlist(BaseModel):

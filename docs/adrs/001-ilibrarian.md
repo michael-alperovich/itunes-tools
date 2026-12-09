@@ -319,136 +319,43 @@ without Qt, so later work can run the same processes without the UI.
 
 ## Use cases
 
-Numbered after the sorter's UC-1 to UC-8 and grouped by the pull request that delivers them. Each is
-a GitHub issue with the `librarian` label (#10 to #27); issue numbers are one above the UC numbers.
+Use cases are numbered after the sorter's UC-1 to UC-8. Each is a GitHub issue with the `librarian` label;
+its number is one above the use case number. **The issues are the source of truth** for each use case's
+story and acceptance criteria, so this ADR only links to them. Where an issue refines a decision of this
+ADR, the issue wins.
 
-### PR 1 – Read-only display
+**PR 1 – Read-only display**
 
-**UC-9 (#10): Step through an iTunes playlist.** As a user, I want to load an iTunes playlist as a queue and see
-one song at a time with all its metadata.
+- [UC-9: Step through an iTunes playlist](https://github.com/michael-alperovich/itunes-tools/issues/10)
+- [UC-10: Step through a folder of new songs](https://github.com/michael-alperovich/itunes-tools/issues/11)
+- [UC-11: Queue of library songs with missing or mutated metadata](https://github.com/michael-alperovich/itunes-tools/issues/12)
+- [UC-12: Save and load the queue state](https://github.com/michael-alperovich/itunes-tools/issues/13)
 
-1. *Load playlist* lists the iTunes playlists and loads the chosen one as the queue.
-2. The queue control shows the playlist name, n / N, previous and next buttons, and a search box to jump
-   to a song.
-3. The song view shows the artwork, iTunes, file info and iLB blocks (read-only) and the metadata status
-   (D5).
-4. The player plays the current song and stops at its end; previous/next are disabled.
+**PR 2 – Editing and custom metadata**
 
-**UC-10 (#11): Step through a folder of new songs.** As a user, I want to load a folder of audio files waiting
-to be imported.
+- [UC-13: Edit and save song metadata](https://github.com/michael-alperovich/itunes-tools/issues/14)
+- [UC-14: iLB custom metadata](https://github.com/michael-alperovich/itunes-tools/issues/15)
+- [UC-15: Save a new song to iTunes](https://github.com/michael-alperovich/itunes-tools/issues/16)
+- [UC-16: Add a song to playlists](https://github.com/michael-alperovich/itunes-tools/issues/17)
+- [UC-17: Clear tracking data and foreign comments](https://github.com/michael-alperovich/itunes-tools/issues/18)
+- [UC-18: Set a song's artwork](https://github.com/michael-alperovich/itunes-tools/issues/19)
+- [UC-19: Pull artwork from the album](https://github.com/michael-alperovich/itunes-tools/issues/20)
 
-1. *Load folder* builds the queue from the folder's `.m4a` and `.mp3` files, oldest date modified first,
-   without subfolders.
-2. For a file not in iTunes, the iTunes block shows the file's tags; the metadata status is red.
+**PR 3 – Online lookup**
 
-**UC-11 (#12): Queue of library songs with missing or mutated metadata.** As a user, I want to adopt my existing
-library song by song.
+- [UC-20: Look up a song on Spotify](https://github.com/michael-alperovich/itunes-tools/issues/21)
+- [UC-21: Fallback metadata providers](https://github.com/michael-alperovich/itunes-tools/issues/22)
 
-1. *Load library queue* builds the queue from the library index (D12): songs whose metadata status is grey
-   or yellow, oldest Date Added first.
-2. A song saved during the session stays in the queue until the queue is rebuilt.
+**PR 4 – Warnings**
 
-**UC-12 (#13): Save and load the queue state.** As a user, I want to resume where I stopped.
+- [UC-22: Warnings panel and red checks](https://github.com/michael-alperovich/itunes-tools/issues/23)
+- [UC-23: Yellow checks](https://github.com/michael-alperovich/itunes-tools/issues/24)
 
-1. *Save state* writes the queue source and position to a YAML file (D8).
-2. *Load state* rebuilds the queue from its source and returns to the saved song, or the nearest position
-   when the song is gone.
+**PR 5 – Song file changes**
 
-### PR 2 – Editing and custom metadata
-
-**UC-13 (#14): Edit and save song metadata.** As a user, I want to edit a song's fields and save or discard the
-changes.
-
-1. Editable fields of the iTunes block can be changed; the save status shows unsaved changes.
-2. *Save song* writes through COM for library songs and with `mutagen` for files (D2).
-3. *Discard changes* restores the last saved values.
-4. Leaving a song with unsaved changes asks *Save*, *Discard* or *Cancel*.
-
-**UC-14 (#15): iLB custom metadata.** As a user, I want saved songs to be managed by iLibrarian.
-
-1. Saving writes the iLB JSON (D4) with the metadata and picture hashes.
-2. The iLB block edits the note and the *custom* flag; the metadata status is green, grey or yellow as in
-   D5.
-3. A mutated song offers *Accept*, which recomputes the hash.
-4. The first save of a library song that is not managed yet appends it to the end of ROOT (D3).
-
-**UC-15 (#16): Save a new song to iTunes.** As a user, I want saving a file from a folder queue to put it in
-iTunes.
-
-1. *Save song* on a file not in iTunes imports it as in D9: tags, add, copy check, ROOT playlist, move to
-   `__itunes-tools-added__`.
-2. A broken copy rule stops the import with an error that explains the iTunes setting to change.
-3. The queue entry then shows the library song (metadata status green).
-
-**UC-16 (#17): Add a song to playlists.** As a user, I want to add the current song to more playlists.
-
-1. *Playlists…* lists every playlist that can hold songs (smart playlists and folders cannot), with the
-   song's current playlists checked.
-2. Checking a playlist adds the song to it; unchecking removes it (fire and forget, D3). For a file not in
-   iTunes, the choice is applied when it is imported.
-
-**UC-17 (#18): Clear tracking data and foreign comments.** As a user, I want to remove tracking data from a song.
-
-1. The button removes the frames on the remove-list and keeps those on the keep-list (D10).
-2. The file is backed up first (D11); a library song is then re-read by iTunes.
-
-**UC-18 (#19): Set a song's artwork.** As a user, I want to replace a song's artwork.
-
-1. *Pick file*, *Paste from clipboard* and *Paste from URL* set the picture.
-2. The picture is normalized (D15) and replaces all pictures of the song on save.
-
-**UC-19 (#20): Pull artwork from the album.** As a user, I want to reuse the picture of the album's other songs.
-
-1. *Pull from album* is enabled when a managed song with the same album artist and album has a picture.
-2. When the album has several picture hashes, the user picks one.
-
-### PR 3 – Online lookup
-
-**UC-20 (#21): Look up a song on Spotify.** As a user, I want to fill in metadata from Spotify.
-
-1. The lookup searches by the current name and artist and lists candidates ranked by similarity (D13).
-2. *Send to song* copies one field; *Send all* copies name, artist, album, album artist, year, track and
-   disc numbers and the picture.
-3. Choosing a candidate links the song (`sp`); *Custom* marks it as not on Spotify.
-4. Responses are cached (D13).
-
-**UC-21 (#22): Fallback providers.** As a user, I want results from other sources when Spotify has none.
-
-1. A provider selector offers iTunes Search and Deezer.
-2. The same candidate list and send actions work for every provider.
-
-### PR 4 – Warnings
-
-**UC-22 (#23): Warnings panel and red checks.** As a user, I want to see what is wrong with the current song.
-
-1. Red and yellow findings are listed in their sections; a finding with a fix shows a fix button.
-2. The red checks of D14 run when a song is shown and after it is saved.
-
-**UC-23 (#24): Yellow checks.** As a user, I want hints about possible problems.
-
-1. The yellow checks of D14 run as in UC-22.
-2. A yellow finding can be dismissed; the dismissal is saved with the song.
-
-### PR 5 – Song file changes
-
-**UC-24 (#25): Replace a song's file.** As a user, I want to swap a song's audio for a better version while
-keeping its metadata.
-
-1. *Replace file* opens a file picker for the new audio file.
-2. The old file goes to the backup folder; the new audio takes its place with the old metadata (D16).
-3. A new file of another format keeps the old file name with its own extension, and the iTunes track
-   points at it.
-4. A library song shows the new duration from iTunes after the replacement.
-
-**UC-25 (#26): Waveform and trim.** As a user, I want to trim unwanted parts at a song's start and end.
-
-1. *Open editor* shows the song's waveform with start and end markers.
-2. A preview plays the trimmed result; *Apply* writes it as in D16.
-
-**UC-26 (#27): Pitch and speed.** As a user, I want to change a song's pitch and speed.
-
-1. Pitch and speed controls change the preview.
-2. *Apply* writes the result as in D16, together with any trim.
+- [UC-24: Replace a song's file](https://github.com/michael-alperovich/itunes-tools/issues/25)
+- [UC-25: Waveform and trim](https://github.com/michael-alperovich/itunes-tools/issues/26)
+- [UC-26: Pitch and speed](https://github.com/michael-alperovich/itunes-tools/issues/27)
 
 ## Suggested pull requests
 
@@ -467,6 +374,13 @@ PR 1 comes first and PR 2 second; PRs 3 to 5 depend only on them and can come in
 largest; splitting it into plans of UC-13 – UC-15, UC-16 – UC-17 and UC-18 – UC-19 keeps each review
 small. PR 1 and the editor part of PR 5 (new Qt work: the window, custom waveform painting) are good
 Learning-mode candidates.
+
+## Maintaining this ADR
+
+This ADR records the architecture and is updated only for major changes, such as a new use case, a new
+client or process, or a decision that is reversed. Use case details, acceptance criteria and smaller
+refinements are kept only in the GitHub issues, so there is a single place to keep in sync. Plans in
+`docs/plans/` link to the issues they implement.
 
 ## Open questions
 

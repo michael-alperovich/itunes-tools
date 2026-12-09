@@ -102,6 +102,7 @@ def test_get_playlist_by_id_maps_tracks_to_songs(fake_itunes, make_com_playlist,
         modification_date=datetime(2023, 7, 8, 20, 33, 28, tzinfo=UTC),
         location=r"D:\Music\Song.mp3",
         artworks=[make_artwork()],
+        comment='{"ilb":1}',
     )
     fake_itunes.set_playlists(
         make_com_playlist(1, 2, name="Library"),
@@ -128,6 +129,7 @@ def test_get_playlist_by_id_maps_tracks_to_songs(fake_itunes, make_com_playlist,
             modification_date=datetime(2023, 7, 8, 20, 33, 28, tzinfo=UTC),
             location=Path(r"D:\Music\Song.mp3"),
             artwork_count=1,
+            comment='{"ilb":1}',
         )
     ]
 

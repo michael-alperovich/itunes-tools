@@ -1,6 +1,6 @@
 import pytest
 
-from itunes_tools.common.utils import from_persistent_id, to_persistent_id
+from itunes_tools.common.utils import from_persistent_id, short_sha256, to_persistent_id
 
 # (high, low) as COM returns them (signed 32-bit), and the matching hex persistent ID.
 PERSISTENT_ID_CASES = [
@@ -28,3 +28,8 @@ def test_from_persistent_id_accepts_lowercase_hex():
 def test_from_persistent_id_rejects_non_hex():
     with pytest.raises(ValueError):
         from_persistent_id("not-a-hex-id")
+
+
+def test_short_sha256_returns_first_16_hex_digits_of_sha256():
+    # SHA-256 of b"abc" starts with ba7816bf8f01cfea.
+    assert short_sha256(b"abc") == "ba7816bf8f01cfea"
