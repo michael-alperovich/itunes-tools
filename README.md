@@ -5,10 +5,38 @@ Applications will be implemented using Python and PySide6 (Qt for Python). WinCo
 Pydantic will b
 
 Applications will include:
-- iTunes playlist manual sorter
-- iTunes metadata verifier
-- iTunes new song importer
-- iTunes to Spotify sync (bidirectional)
+- iTunes playlist manual sorter (see *Playlist sorter* below)
+- iLibrarian: metadata editor, verifier and new song importer (planned; see *iLibrarian* below)
+- iTunes to Spotify sync (bidirectional; planned)
+
+### Vision
+
+The applications work towards one mostly automated path from Spotify to the iPhone:
+
+1. **Spotify sync** (CLI) produces a diff: songs added on Spotify that are missing from iTunes.
+2. The user supplies the purchased song files, and the **iLibrarian** CLI imports them, filling in their
+   metadata from Spotify.
+3. The library is pushed to the iPhone by iTunes Wi-Fi sync, with the phone on the home network through a
+   VPN.
+
+The windowed applications cover the same ground interactively, for songs that need a human decision.
+
+### Design principles
+
+**The UI orchestrates; it does not implement.** Windows, dialogs and widgets gather the user's input, call
+the components that do the work and show the results. The work itself (iTunes through COM, audio tags,
+files, online services, ffmpeg) lives in UI-independent components, each behind a reusable client with a
+typed interface, such as `ItunesClient`.
+
+- **Every process can run without a UI.** A multi-step process, such as importing a song or committing a
+  playlist, is a plain function or class that a Qt worker, a CLI command and an unattended script all
+  call. No step of a process exists only in a UI handler.
+- **Clients know nothing about the UI.** They take and return Pydantic models and raise their own
+  exception types; they never import Qt, show dialogs or ask the user. A choice the UI asks the user for
+  is a parameter.
+- **Shared clients live in `itunes_tools.common`**, so every application (and its CLI) reuses them instead
+  of reimplementing them. Application packages hold their UI and their app-specific processes.
+- Components and processes are unit-tested without Qt.
 
 ### iTunes library contract
 
@@ -111,6 +139,19 @@ there is none yet).
 playlist in iTunes with the songs in the current sorting order. The original playlist is left as it
 is. The name must not be used by any existing playlist; a taken name is rejected and nothing is
 created.
+
+### iLibrarian (planned)
+
+iLibrarian merges the planned metadata verifier and new song importer into one application. It shows all
+metadata of one song at a time and steps through a queue: an iTunes playlist, a folder of new songs to
+import, or library songs whose iLibrarian metadata is missing or was changed outside it. Its goal is tidy
+metadata that matches Spotify, for the planned sync. A CLI will run the same import unattended (step 2 of
+the *Vision*). Nothing of it is implemented yet.
+
+The design, its decisions and use cases UC-9 to UC-26 are in
+[ADR 001](docs/adrs/001-ilibrarian.md); each use case is a GitHub issue with the `librarian` label
+(#10 to #27). The ADR also lists the library contract rules and the custom metadata format iLibrarian will
+add to the sections above when they are implemented.
 
 ### Development
 
