@@ -9,7 +9,7 @@ from PySide6.QtGui import QFont, QStandardItem, QStandardItemModel
 from PySide6.QtWidgets import QCompleter, QHBoxLayout, QLabel, QLineEdit, QStyle, QToolButton, QVBoxLayout, QWidget
 
 from itunes_tools.common.widgets.icons import text_colored_icon
-from itunes_tools.librarian.song_queue import SongQueue
+from itunes_tools.librarian.song_queue import SongQueue, entry_artist, entry_title
 
 PositionRole = Qt.ItemDataRole.UserRole
 """Search entries carry their song's position in the queue (0-based) in this role."""
@@ -81,8 +81,8 @@ class QueueControl(QWidget):
         else:
             self._name_label.setText(f"{queue.name} ({queue.kind})")
             self._song_count = len(queue.songs)
-            for position, song in enumerate(queue.songs):
-                item = QStandardItem(f"{position + 1}. {song.name} – {song.artist}")
+            for position, entry in enumerate(queue.songs):
+                item = QStandardItem(f"{position + 1}. {entry_title(entry)} – {entry_artist(entry)}")
                 item.setData(position, PositionRole)
                 self._search_model.appendRow(item)
         self._search_edit.setEnabled(self._song_count > 0)

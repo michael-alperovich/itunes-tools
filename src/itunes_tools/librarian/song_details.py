@@ -14,6 +14,7 @@ from itunes_tools.common.ilb_metadata import (
 )
 from itunes_tools.common.models import Song
 from itunes_tools.common.tags import FileInfo, TagClient
+from itunes_tools.librarian.song_queue import QueueEntry, SongFile
 
 
 class MetadataStatus(StrEnum):
@@ -30,14 +31,51 @@ class MetadataStatus(StrEnum):
 
 
 class SongDetails(BaseModel):
-    """A song's iTunes metadata, its file's properties and tags, its iLB metadata and its status."""
+    """A song's iTunes metadata (or a new file's own tags), its file's properties and tags, its iLB metadata
+    and its status."""
 
-    song: Song = Field(description="The song's iTunes metadata.")
+    song: QueueEntry = Field(description="The library song, or the file not in iTunes.")
     file_info: FileInfo | None = Field(description="What the file says; None when it cannot be read.")
     file_error: str | None = Field(description="Why the file cannot be read; None when it was read.")
     ilb: IlbComment = Field(description="The iLB metadata read from the song's comment.")
     computed_hash: str | None = Field(description="The metadata hash of the current values; None when not managed.")
     status: MetadataStatus = Field(description="The metadata status indicator.")
+    picture_data: bytes | None = Field(
+        default=None,
+        description="The embedded picture of a file not in iTunes; None for library songs, whose artwork is "
+        "in the artwork cache, and for files without a picture.",
+    )
+
+
+def read_entry_details(entry: QueueEntry, tag_client: TagClient) -> SongDetails:
+    """Read the details of any queue entry: a library song or a file not in iTunes."""
+    if isinstance(entry, SongFile):
+        return read_song_file_details(entry, tag_client)
+    return read_song_details(entry, tag_client)
+
+
+def read_song_file_details(song_file: SongFile, tag_client: TagClient) -> SongDetails:
+    """Read a file that is not in iTunes. Its status is always red (D5) and it has no iLB metadata yet.
+
+    A file that cannot be read is reported in ``file_error``, not raised, so the song can still be shown.
+    """
+    file_info: FileInfo | None = None
+    file_error: str | None = None
+    picture_data: bytes | None = None
+    try:
+        file_info = tag_client.read_file_info(song_file.path)
+        picture_data = tag_client.read_picture(song_file.path)
+    except TagClientError as error:
+        file_error = str(error)
+    return SongDetails(
+        song=song_file,
+        file_info=file_info,
+        file_error=file_error,
+        ilb=read_ilb_comment(""),
+        computed_hash=None,
+        status=MetadataStatus.RED,
+        picture_data=picture_data,
+    )
 
 
 def read_song_details(song: Song, tag_client: TagClient) -> SongDetails:

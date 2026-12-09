@@ -12,3 +12,4 @@ Statuses: `Draft` → `Approved` → `In progress` → `Ready for review` → `C
 | [005](005-groups.md) | Sorter groups: add, rename, delete, season groups, move a song to a group, saved in the sorter file (UC-7) | Default | Complete | Yes |
 | [006](006-selection-and-drag-drop.md) | Sorter selection (click, Shift, Ctrl; songs only), drag and drop of songs and groups, cut and paste, multi-song *Move to group* (UC-8) | Default | Complete | Yes |
 | [007](007-librarian-playlist-queue.md) | iLibrarian: load an iTunes playlist as a queue and show one song at a time, read-only, with metadata status and player; `common/tags.py`, `IlbMetadata` reading (UC-9) | Default | Complete | No |
+| [008](008-librarian-folder-queue.md) | iLibrarian: load a folder of new songs as a queue; file tags in the iTunes block, red status, playing files not in iTunes (UC-10) | Default | Complete | No |

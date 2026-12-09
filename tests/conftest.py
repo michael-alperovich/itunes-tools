@@ -260,11 +260,13 @@ def make_song() -> Callable[..., Song]:
 class FakeTagClient:
     """Stand-in for ``TagClient``: returns the ``FileInfo`` or raises the error set for a path.
 
-    Paths with nothing set raise ``AudioFileNotFoundError``, like a missing file.
+    Paths with nothing set raise ``AudioFileNotFoundError``, like a missing file. ``read_picture`` raises the
+    same error as ``read_file_info``, otherwise returns the picture set in ``pictures`` (``None`` if unset).
     """
 
     def __init__(self):
         self.results: dict[Path, FileInfo | TagClientError] = {}
+        self.pictures: dict[Path, bytes] = {}
 
     def read_file_info(self, path: Path) -> FileInfo:
         result = self.results.get(path, AudioFileNotFoundError(path))
@@ -272,10 +274,15 @@ class FakeTagClient:
             raise result
         return result
 
+    def read_picture(self, path: Path) -> bytes | None:
+        self.read_file_info(path)
+        return self.pictures.get(path)
+
 
 @pytest.fixture
 def fake_tag_client() -> FakeTagClient:
-    """Return a ``FakeTagClient``; set ``results[path]`` to a ``FileInfo`` or a ``TagClientError``."""
+    """Return a ``FakeTagClient``; set ``results[path]`` to a ``FileInfo`` or a ``TagClientError``, and
+    ``pictures[path]`` to a picture's data."""
     return FakeTagClient()
 
 

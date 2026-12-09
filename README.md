@@ -154,16 +154,19 @@ Run it from the repository root (see *Setup* below):
 uv run --directory src python -m itunes_tools.librarian
 ```
 
-So far it only displays (UC-9); nothing is written to iTunes or to files:
+So far it only displays (UC-9, UC-10); nothing is written to iTunes or to files:
 
 - **Load playlist** lists the iTunes playlists and loads the chosen one as the queue, caching its artwork
   like the sorter. The queue control shows the playlist name and the position `n / N`; the arrows move to
   the previous or next song, and the search box jumps to a song by any part of its name or artist.
+- **Load folder** loads the `.m4a` and `.mp3` files directly in a folder of new songs, oldest date modified
+  first; subfolders (such as `__itunes-tools-added__`) are skipped. These files are not in iTunes, so the
+  iTunes fields show the file's own tags, and a file without a title tag is listed by its file name.
 - The **song view** shows the artwork, the iTunes fields, the file's own information read with `mutagen`
   (format, codec, bitrate, sample rate, duration, pictures, and every tag frame, including comments and
   tracking data), and the iLibrarian metadata kept in the song's comment.
-- The **metadata status** is grey when the song has no valid iLibrarian metadata, yellow when its fields
-  or picture changed outside iLibrarian, and green when it is intact.
+- The **metadata status** is red for a file not in iTunes, grey when the song has no valid iLibrarian
+  metadata, yellow when its fields or picture changed outside iLibrarian, and green when it is intact.
 - The **player** plays the current song and stops at its end; its previous and next buttons are disabled.
 
 The design and its decisions are in [ADR 001](docs/adrs/001-ilibrarian.md). The use cases (UC-9 to UC-26)

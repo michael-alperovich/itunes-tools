@@ -1,13 +1,17 @@
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from PySide6.QtGui import QColor, QImage
 
 from itunes_tools.common.artwork_cache import ArtworkCache
 from itunes_tools.common.ilb_metadata import read_ilb_comment
 from itunes_tools.common.mp4_boxes import MP4Handler
+from itunes_tools.common.song_tags import SongTags
 from itunes_tools.common.tags import PictureInfo, TagFrame
 from itunes_tools.librarian.song_details import MetadataStatus, SongDetails
+from itunes_tools.librarian.song_queue import SongFile
 from itunes_tools.librarian.ui.song_view import (
     MetadataStatusIndicator,
     SongView,
@@ -15,6 +19,7 @@ from itunes_tools.librarian.ui.song_view import (
     format_duration,
     frames_text,
     picture_text,
+    song_artwork_pixmap,
 )
 
 pytestmark = pytest.mark.usefixtures("qt_application")
@@ -143,3 +148,56 @@ def test_status_indicator_names_the_status():
 @pytest.mark.parametrize(("seconds", "expected"), [(0, "0:00"), (59.6, "1:00"), (215, "3:35")])
 def test_format_duration(seconds, expected):
     assert format_duration(seconds) == expected
+
+
+def make_file_details(path, tags, file_info=None, file_error=None, picture_data=None):
+    song_file = SongFile(path=path, modified=datetime(2026, 12, 1, tzinfo=UTC), tags=tags)
+    return SongDetails(
+        song=song_file,
+        file_info=file_info,
+        file_error=file_error,
+        ilb=read_ilb_comment(""),
+        computed_hash=None,
+        status=MetadataStatus.RED,
+        picture_data=picture_data,
+    )
+
+
+def test_file_not_in_itunes_shows_its_own_tags(tmp_path, make_file_info):
+    path = tmp_path / "new.m4a"
+    tags = SongTags(name="Снег", artist="Band", year=2024, track_number=3)
+    view = SongView(ArtworkCache(tmp_path))
+
+    view.show_details(make_file_details(path, tags, file_info=make_file_info(path, duration_seconds=235.9)))
+
+    assert view.itunes_block.value("Name") == "Снег"
+    assert view.itunes_block.value("Artist") == "Band"
+    assert view.itunes_block.value("Album") == "—"
+    assert view.itunes_block.value("Year") == "2024"
+    assert view.itunes_block.value("Track") == "3"
+    assert view.itunes_block.value("Duration") == "3:56"  # the file's own duration
+    assert view.itunes_block.value("Date added") == "not in iTunes"
+    assert view.file_block.value("File") == str(path)
+    assert view.ilb_block.value("Metadata") == "not managed"
+
+
+def test_unreadable_file_not_in_itunes_shows_its_path_and_error(tmp_path):
+    path = tmp_path / "broken.m4a"
+    view = SongView(ArtworkCache(tmp_path))
+
+    view.show_details(make_file_details(path, SongTags(), file_error="Cannot read it"))
+
+    assert view.itunes_block.value("Duration") == "—"
+    assert view.file_block.value("File") == str(path)
+    assert view.file_block.value("Error") == "Cannot read it"
+
+
+def test_file_not_in_itunes_shows_its_embedded_picture(tmp_path):
+    image = QImage(10, 10, QImage.Format.Format_RGB32)
+    image.fill(QColor("red"))
+    assert image.save(str(tmp_path / "cover.png"))
+    details = make_file_details(tmp_path / "new.m4a", SongTags(), picture_data=(tmp_path / "cover.png").read_bytes())
+
+    pixmap = song_artwork_pixmap(ArtworkCache(tmp_path), details, 20)
+
+    assert pixmap.toImage().pixelColor(10, 10) == QColor("red")

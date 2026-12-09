@@ -6,12 +6,17 @@ involved. It does not know any play order: when a song ends it emits ``songFinis
 plays next and calls ``play`` again. An application that steps through songs itself can disable *Next* and
 *Previous* (``navigation_enabled=False``) and ``load`` a song without playing it.
 
+``load_file`` loads an audio file that is not an iTunes song, such as a new song waiting to be imported.
+The ``Song`` signals (``currentSongChanged``, ``songFinished``, ``previousRequested``) treat it as no song.
+
 Layout, left to right: artwork; the title, ``artist – album`` and a seek bar with elapsed and remaining
 time; then the previous / play-pause / next buttons and the volume.
 """
 
+from pathlib import Path
+
 from PySide6.QtCore import QSize, Qt, QUrl, Signal, Slot
-from PySide6.QtGui import QFont, QIcon
+from PySide6.QtGui import QFont, QIcon, QPixmap
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtWidgets import (
     QAbstractSlider,
@@ -75,6 +80,8 @@ class PlayerWidget(QWidget):
         self._artwork_cache = artwork_cache
         self._navigation_enabled = navigation_enabled
         self._song: Song | None = None
+        # The title of the song or file loaded, for messages; None when nothing is loaded.
+        self._loaded_title: str | None = None
         # Where to start the song once its file has loaded (seeking before that is ignored by Qt).
         # Exactly one of the two is set while a song loads, and both are None after the start.
         self._pending_start_ms: int | None = None
@@ -106,14 +113,33 @@ class PlayerWidget(QWidget):
         """
         self._start(song, start_ms=0, seconds_from_end=None, autoplay=False)
 
+    def load_file(self, path: Path, title: str, subtitle: str, artwork: QPixmap) -> None:
+        """Show and load an audio file that is not an iTunes ``Song``, without playing it.
+
+        The play button then starts it. While a file is loaded, ``current_song`` is ``None``, ``songFinished``
+        is not emitted at its end, and *Next* and *Previous* stay disabled.
+
+        :param title: The first line, such as the file's title tag or its name.
+        :param subtitle: The second line, such as ``artist – album``.
+        :param artwork: The picture to show, already scaled; see ``artwork_pixmap_from_data``.
+        """
+        self._media_player.stop()
+        self._song = None
+        self._pending_start_ms = None
+        self._pending_seconds_from_end = None
+        self._show_media(title, subtitle, artwork, navigation_enabled=False)
+        self.currentSongChanged.emit(None)
+        self._media_player.setSource(QUrl.fromLocalFile(str(path)))
+        self._on_duration_changed(self._media_player.duration())
+
     def play_last_seconds(self, song: Song, seconds: int = 10) -> None:
         """Play the last ``seconds`` of ``song`` (all of it if it is shorter)."""
         self._start(song, start_ms=None, seconds_from_end=seconds, autoplay=True)
 
     @Slot()
     def toggle_play_pause(self) -> None:
-        """Pause a playing song, or resume a paused one. Does nothing without a song."""
-        if self._song is None:
+        """Pause a playing song, or resume a paused one. Does nothing without a song or file."""
+        if self._media_player.source().isEmpty():
             return
         if self._media_player.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
             self._media_player.pause()
@@ -218,15 +244,25 @@ class PlayerWidget(QWidget):
             self._artwork_label.clear()
             self._title_label.setText("Not playing")
             self._details_label.setText("")
-        else:
-            self._artwork_label.setPixmap(load_artwork_pixmap(self._artwork_cache, song, ARTWORK_SIZE))
-            self._title_label.setText(song.name)
-            self._details_label.setText(f"{song.artist} – {song.album}")
-        has_song = song is not None
+            self._loaded_title = None
+            for widget in (self._play_pause_button, self._seek_slider, self._previous_button, self._next_button):
+                widget.setEnabled(False)
+            self._seek_slider.setRange(0, 0)
+            self._show_position(0)
+            return
+        artwork = load_artwork_pixmap(self._artwork_cache, song, ARTWORK_SIZE)
+        self._show_media(song.name, f"{song.artist} – {song.album}", artwork, self._navigation_enabled)
+
+    def _show_media(self, title: str, subtitle: str, artwork: QPixmap, navigation_enabled: bool) -> None:
+        """Show a loaded song or file, enable the controls, and reset the progress."""
+        self._artwork_label.setPixmap(artwork)
+        self._title_label.setText(title)
+        self._details_label.setText(subtitle)
+        self._loaded_title = title
         for widget in (self._play_pause_button, self._seek_slider):
-            widget.setEnabled(has_song)
+            widget.setEnabled(True)
         for widget in (self._previous_button, self._next_button):
-            widget.setEnabled(has_song and self._navigation_enabled)
+            widget.setEnabled(navigation_enabled)
         self._seek_slider.setRange(0, 0)
         self._show_position(0)
 
@@ -308,7 +344,7 @@ class PlayerWidget(QWidget):
     def _on_error(self, error: QMediaPlayer.Error, error_string: str) -> None:
         if error == QMediaPlayer.Error.NoError:
             return
-        song_name = self._song.name if self._song is not None else "the song"
+        song_name = self._loaded_title if self._loaded_title is not None else "the song"
         self.playbackFailed.emit(f"Cannot play {song_name!r}: {error_string}")
 
     # --- Controls -----------------------------------------------------------------------------------

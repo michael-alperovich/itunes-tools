@@ -27,6 +27,7 @@ from itunes_tools.common.exceptions import AudioFileNotFoundError, TagReadError,
 from itunes_tools.common.image_header import image_dimensions
 from itunes_tools.common.mp3_extra_tags import read_apev2, read_id3v1
 from itunes_tools.common.mp4_boxes import MP4Handler, read_mp4_boxes
+from itunes_tools.common.song_tags import SongTags, song_tags_from_id3, song_tags_from_mp4
 from itunes_tools.common.utils import short_sha256
 
 MP3_SUFFIX = ".mp3"
@@ -65,6 +66,9 @@ class FileInfo(BaseModel):
 
     path: Path = Field(description="The audio file.")
     format: str = Field(description="The container format: 'MP3' or 'MPEG-4 audio'.")
+    song_tags: SongTags = Field(
+        default_factory=SongTags, description="The song fields (name, artist...) as the file's tags give them."
+    )
     codec: str = Field(description="The audio codec, such as 'AAC LC', 'ALAC' or 'MPEG-1 Layer 3'.")
     bitrate_kbps: int = Field(ge=0, description="The average bitrate in kbit/s.")
     sample_rate_hz: int = Field(ge=0, description="The sample rate in Hz.")
@@ -107,6 +111,28 @@ class TagClient:
             return _add_mp4_boxes(path, file_info)
         raise UnsupportedAudioFormatError(path)
 
+    def read_picture(self, path: Path) -> bytes | None:
+        """Return the data of the file's first embedded picture, or ``None`` when it has none.
+
+        For showing the artwork of a file that is not in iTunes, so has no ``ArtworkCache`` entry.
+
+        :raises AudioFileNotFoundError: if the file does not exist.
+        :raises UnsupportedAudioFormatError: if the file is not ``.mp3`` or ``.m4a``.
+        :raises TagReadError: if the file cannot be read or is not a valid file of its format.
+        """
+        if not path.is_file():
+            raise AudioFileNotFoundError(path)
+        suffix = path.suffix.lower()
+        if suffix == MP3_SUFFIX:
+            id3_tags: ID3 | None = _open(MP3, path, load_v1=False).tags
+            pictures = id3_tags.getall(ID3_PICTURE_PREFIX) if id3_tags is not None else []
+            return pictures[0].data if pictures else None
+        if suffix == M4A_SUFFIX:
+            mp4_tags: MP4Tags | None = _open(MP4, path).tags
+            covers = mp4_tags.get(MP4_PICTURE_KEY) if mp4_tags is not None else None
+            return bytes(covers[0]) if covers else None
+        raise UnsupportedAudioFormatError(path)
+
 
 def _open[AudioFile: mutagen.FileType](file_class: type[AudioFile], path: Path, **load_options: bool) -> AudioFile:
     """Open ``path`` with a ``mutagen`` file class, turning its errors into ``TagReadError``.
@@ -136,6 +162,7 @@ def _read_mp3(path: Path, audio: MP3) -> FileInfo:
     return FileInfo(
         path=path,
         format="MP3",
+        song_tags=song_tags_from_id3(tags),
         # Version is 1, 2 or 2.5; :g drops the ".0" of the float versions.
         codec=f"MPEG-{info.version:g} Layer {info.layer}",
         bitrate_kbps=round(info.bitrate / 1000),
@@ -196,6 +223,7 @@ def _read_m4a(path: Path, audio: MP4) -> FileInfo:
     return FileInfo(
         path=path,
         format="MPEG-4 audio",
+        song_tags=song_tags_from_mp4(tags),
         codec=info.codec_description or info.codec,
         bitrate_kbps=round(info.bitrate / 1000),
         sample_rate_hz=info.sample_rate,

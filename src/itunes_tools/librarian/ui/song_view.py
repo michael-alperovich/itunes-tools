@@ -5,6 +5,7 @@ The widgets only display a ``SongDetails``; reading the file and working out the
 """
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
     QFormLayout,
     QGroupBox,
@@ -19,13 +20,16 @@ from PySide6.QtWidgets import (
 from itunes_tools.common.artwork_cache import ArtworkCache
 from itunes_tools.common.ilb_metadata import IlbComment, IlbCommentState
 from itunes_tools.common.models import Song
+from itunes_tools.common.song_tags import SongTags
 from itunes_tools.common.tags import FileInfo, PictureInfo
-from itunes_tools.common.widgets.artwork import load_artwork_pixmap
+from itunes_tools.common.widgets.artwork import artwork_pixmap_from_data, load_artwork_pixmap
 from itunes_tools.librarian.song_details import MetadataStatus, SongDetails
+from itunes_tools.librarian.song_queue import SongFile
 
 ARTWORK_SIZE = 300
 FRAMES_BOX_HEIGHT = 160
 NOT_SET = "—"
+NOT_IN_ITUNES = "not in iTunes"
 
 STATUS_COLORS = {
     MetadataStatus.RED: "#d32f2f",
@@ -155,13 +159,13 @@ class SongView(QWidget):
             self.ilb_block.set_values({})
             return
 
-        self._artwork_label.setPixmap(load_artwork_pixmap(self._artwork_cache, details.song, ARTWORK_SIZE))
-        self.itunes_block.set_values(itunes_values(details.song))
+        self._artwork_label.setPixmap(song_artwork_pixmap(self._artwork_cache, details, ARTWORK_SIZE))
+        self.itunes_block.set_values(itunes_values(details))
         if details.file_info is not None:
             self.file_block.set_values(file_values(details.file_info))
             self.frames_box.setPlainText(frames_text(details.file_info))
         else:
-            location = details.song.location
+            location = details.song.path if isinstance(details.song, SongFile) else details.song.location
             self.file_block.set_values(
                 {"File": str(location) if location is not None else NOT_SET, "Error": details.file_error or ""}
             )
@@ -169,19 +173,40 @@ class SongView(QWidget):
         self.ilb_block.set_values(ilb_values(details.ilb, details.computed_hash))
 
 
-def itunes_values(song: Song) -> dict[str, str]:
-    """Return the iTunes block's rows for a song; unset numbers (0) and texts show as a dash."""
+def song_artwork_pixmap(artwork_cache: ArtworkCache, details: SongDetails, size: int) -> QPixmap:
+    """Return the artwork of a library song from the artwork cache, or of a file from its embedded picture."""
+    if isinstance(details.song, SongFile):
+        return artwork_pixmap_from_data(details.picture_data, size)
+    return load_artwork_pixmap(artwork_cache, details.song, size)
+
+
+def itunes_values(details: SongDetails) -> dict[str, str]:
+    """Return the iTunes block's rows: a library song's iTunes fields, or a new file's own tags.
+
+    For a file not in iTunes, the duration is the file's and *Date added* says it is not in iTunes.
+    Unset numbers (0) and texts show as a dash.
+    """
+    song = details.song
+    if isinstance(song, SongFile):
+        fields: Song | SongTags = song.tags
+        file_info = details.file_info
+        duration = format_duration(file_info.duration_seconds) if file_info is not None else NOT_SET
+        date_added = NOT_IN_ITUNES
+    else:
+        fields = song
+        duration = format_duration(song.duration)
+        date_added = f"{song.date_added.astimezone():%Y-%m-%d %H:%M}"
     return {
-        "Name": song.name or NOT_SET,
-        "Artist": song.artist or NOT_SET,
-        "Album": song.album or NOT_SET,
-        "Album artist": song.album_artist or NOT_SET,
-        "Year": str(song.year) if song.year else NOT_SET,
-        "Genre": song.genre or NOT_SET,
-        "Track": str(song.track_number) if song.track_number else NOT_SET,
-        "Disc": str(song.disc_number) if song.disc_number else NOT_SET,
-        "Duration": format_duration(song.duration),
-        "Date added": f"{song.date_added.astimezone():%Y-%m-%d %H:%M}",
+        "Name": fields.name or NOT_SET,
+        "Artist": fields.artist or NOT_SET,
+        "Album": fields.album or NOT_SET,
+        "Album artist": fields.album_artist or NOT_SET,
+        "Year": str(fields.year) if fields.year else NOT_SET,
+        "Genre": fields.genre or NOT_SET,
+        "Track": str(fields.track_number) if fields.track_number else NOT_SET,
+        "Disc": str(fields.disc_number) if fields.disc_number else NOT_SET,
+        "Duration": duration,
+        "Date added": date_added,
     }
 
 

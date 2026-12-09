@@ -1,22 +1,24 @@
 """iLibrarian's main window: one song at a time from a queue (ADR 001).
 
 Top to bottom: the toolbar, the queue control, the metadata status, the player, the song view and the
-messages pane. *Load playlist* (UC-9) works; folders, the library queue, the state file and editing follow
-in later plans. The warnings panel replaces the messages pane with PR 4.
+messages pane. *Load playlist* (UC-9) and *Load folder* (UC-10) work; the library queue, the state file and
+editing follow in later plans. The warnings panel replaces the messages pane with PR 4.
 
 iTunes work (listing playlists, loading one) runs in ``LibrarianItunesWorker`` on its own thread, one job
-at a time. Reading a song's file is local and quick, so it runs here, in the UI thread, when the song is
-shown.
+at a time. File work is local and quick, so it runs here, in the UI thread: reading a song's file when the
+song is shown, and reading the tags of a folder's few new songs when the folder is loaded.
 
 The player plays only the current song and stops at its end: its *Next* and *Previous* buttons are
 disabled, since the queue control moves between songs.
 """
 
 from datetime import datetime
+from pathlib import Path
 
 from PySide6.QtCore import Qt, QThread, Signal, Slot
 from PySide6.QtGui import QAction, QCloseEvent
 from PySide6.QtWidgets import (
+    QFileDialog,
     QFrame,
     QInputDialog,
     QMainWindow,
@@ -31,9 +33,12 @@ from PySide6.QtWidgets import (
 from itunes_tools.common.artwork_cache import ArtworkCache
 from itunes_tools.common.logger import get_logger
 from itunes_tools.common.tags import TagClient
+from itunes_tools.common.widgets.artwork import artwork_pixmap_from_data
+from itunes_tools.common.widgets.player import ARTWORK_SIZE as PLAYER_ARTWORK_SIZE
 from itunes_tools.common.widgets.player import PlayerWidget
-from itunes_tools.librarian.song_details import read_song_details
-from itunes_tools.librarian.song_queue import SongQueue
+from itunes_tools.librarian.exceptions import LibrarianError
+from itunes_tools.librarian.song_details import SongDetails, read_entry_details
+from itunes_tools.librarian.song_queue import SongFile, SongQueue, load_folder_queue
 from itunes_tools.librarian.ui.itunes_worker import LibrarianItunesWorker
 from itunes_tools.librarian.ui.queue_control import QueueControl
 from itunes_tools.librarian.ui.song_view import MetadataStatusIndicator, SongView
@@ -65,6 +70,8 @@ class MainWindow(QMainWindow):
         self._position = 0
         # True while the worker runs a job; the worker handles one job at a time.
         self._itunes_busy = False
+        # Where the folder dialog starts: the last folder loaded, or the dialog's default at first.
+        self._last_folder: Path | None = None
 
         self.queue_control = QueueControl()
         self.status_indicator = MetadataStatusIndicator()
@@ -75,7 +82,9 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(self._create_central_widget())
         self._connect_widgets()
         self._start_worker()
-        self._show_message("Ready. Use 'Load playlist' to step through an iTunes playlist.")
+        self._show_message(
+            "Ready. Use 'Load playlist' to step through an iTunes playlist, or 'Load folder' for new songs."
+        )
 
     # --- Layout -------------------------------------------------------------------------------------
 
@@ -93,6 +102,15 @@ class MainWindow(QMainWindow):
         self.load_playlist_action.setStatusTip(tooltip)
         self.load_playlist_action.triggered.connect(self._on_load_playlist_triggered)
         toolbar.addAction(self.load_playlist_action)
+
+        tooltip = "Load a folder of new songs (.m4a, .mp3) as the queue, oldest modified first"
+        self.load_folder_action = QAction(
+            self.style().standardIcon(QStyle.StandardPixmap.SP_DirOpenIcon), "Load folder", self
+        )
+        self.load_folder_action.setToolTip(tooltip)
+        self.load_folder_action.setStatusTip(tooltip)
+        self.load_folder_action.triggered.connect(self._on_load_folder_triggered)
+        toolbar.addAction(self.load_folder_action)
 
     def _create_central_widget(self) -> QWidget:
         # The song view scrolls when the window is smaller than its blocks.
@@ -175,11 +193,35 @@ class MainWindow(QMainWindow):
             return
         self._loadPlaylistRequested.emit(playlist_name)
 
+    # --- Load folder --------------------------------------------------------------------------------
+
+    @Slot()
+    def _on_load_folder_triggered(self) -> None:
+        start_folder = str(self._last_folder) if self._last_folder is not None else ""
+        folder_name = QFileDialog.getExistingDirectory(self, "Load folder of new songs", start_folder)
+        if not folder_name:
+            self._show_message("Loading cancelled.")
+            return
+        self.load_folder(Path(folder_name))
+
+    def load_folder(self, folder: Path) -> None:
+        """Make the audio files in ``folder`` the queue; an error goes to the messages pane."""
+        self._last_folder = folder
+        try:
+            queue = load_folder_queue(folder, self._tag_client)
+        except LibrarianError as error:
+            self._show_message(f"Error: {error}")
+            return
+        self.show_queue(queue)
+
     # --- Showing the queue --------------------------------------------------------------------------
 
     @Slot(object)
     def show_queue(self, queue: SongQueue) -> None:
-        """Make ``queue`` the current queue and show its first song."""
+        """Make ``queue`` the current queue and show its first song.
+
+        A queue from the iTunes worker ends its job; a folder queue arrives while the worker is idle.
+        """
         self._set_itunes_busy(False)
         self._queue = queue
         self.queue_control.set_queue(queue)
@@ -197,12 +239,22 @@ class MainWindow(QMainWindow):
         """Show the song at 0-based ``position`` of the queue and load it into the player, stopped."""
         assert self._queue is not None and 0 <= position < len(self._queue.songs), "the control offers valid moves"
         self._position = position
-        song = self._queue.songs[position]
-        details = read_song_details(song, self._tag_client)
+        details = read_entry_details(self._queue.songs[position], self._tag_client)
         self.queue_control.set_position(position)
         self.status_indicator.set_status(details.status)
         self.song_view.show_details(details)
-        self.player.load(song)
+        self._load_into_player(details)
+
+    def _load_into_player(self, details: SongDetails) -> None:
+        """Load a library song, or a file not in iTunes with its own tags and picture, without playing it."""
+        song = details.song
+        if not isinstance(song, SongFile):
+            self.player.load(song)
+            return
+        artwork = artwork_pixmap_from_data(details.picture_data, PLAYER_ARTWORK_SIZE)
+        # New downloads often have no artist or album tag; show only what the file has.
+        subtitle = " – ".join(part for part in (song.tags.artist, song.tags.album) if part)
+        self.player.load_file(song.path, song.title, subtitle, artwork)
 
     # --- Messages -----------------------------------------------------------------------------------
 

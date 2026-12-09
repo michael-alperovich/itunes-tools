@@ -1,7 +1,11 @@
+from datetime import UTC, datetime
+from pathlib import Path
+
 import pytest
 from PySide6.QtCore import QModelIndex, Qt
 
-from itunes_tools.librarian.song_queue import QueueKind, SongQueue
+from itunes_tools.common.song_tags import SongTags
+from itunes_tools.librarian.song_queue import QueueKind, SongFile, SongQueue
 from itunes_tools.librarian.ui.queue_control import QueueControl
 
 pytestmark = pytest.mark.usefixtures("qt_application")
@@ -82,3 +86,18 @@ def test_search_is_case_insensitive(queue):
 
     assert completer.completionModel().rowCount() == 1
     assert completer.caseSensitivity() == Qt.CaseSensitivity.CaseInsensitive
+
+
+def test_folder_queue_search_rows_use_tags_or_file_names():
+    modified = datetime(2026, 12, 1, tzinfo=UTC)
+    songs = [
+        SongFile(path=Path("D:/New/Загадка.m4a"), modified=modified, tags=SongTags()),
+        SongFile(path=Path("D:/New/x.mp3"), modified=modified, tags=SongTags(name="Tagged", artist="Band")),
+    ]
+    control = QueueControl()
+
+    control.set_queue(SongQueue(kind=QueueKind.FOLDER, name="New", songs=songs))
+
+    assert control._name_label.text() == "New (folder)"
+    rows = [control._search_model.item(row).text() for row in range(control._search_model.rowCount())]
+    assert rows == ["1. Загадка – ", "2. Tagged – Band"]

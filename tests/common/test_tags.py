@@ -8,6 +8,7 @@ from mutagen.mp4 import MP4, MP4Cover, MP4FreeForm
 
 from itunes_tools.common.exceptions import AudioFileNotFoundError, TagReadError, UnsupportedAudioFormatError
 from itunes_tools.common.mp4_boxes import MP4Handler
+from itunes_tools.common.song_tags import SongTags
 from itunes_tools.common.tags import (
     MAX_DISPLAY_VALUE_LENGTH,
     PictureInfo,
@@ -216,3 +217,58 @@ def test_m4a_has_no_mp3_only_tags(m4a_path):
 )
 def test_lame_header_text(encoder_info, encoder_settings, expected):
     assert lame_header_text(encoder_info, encoder_settings) == expected
+
+
+def test_reads_mp3_song_tags(mp3_path):
+    tags = ID3()
+    tags.add(TIT2(encoding=3, text=["Title"]))
+    tags.save(mp3_path)
+
+    info = TagClient().read_file_info(mp3_path)
+
+    assert info.song_tags == SongTags(name="Title")
+
+
+def test_reads_m4a_song_tags(m4a_path):
+    audio = MP4(m4a_path)
+    audio["©ART"] = ["Artist"]
+    audio["trkn"] = [(5, 0)]
+    audio.save()
+
+    info = TagClient().read_file_info(m4a_path)
+
+    assert info.song_tags == SongTags(artist="Artist", track_number=5)
+
+
+def test_reads_first_mp3_picture(mp3_path):
+    assert TagClient().read_picture(mp3_path) is None
+
+    tags = ID3()
+    tags.add(APIC(encoding=3, mime="image/jpeg", type=3, desc="front", data=JPEG_BYTES))
+    tags.add(APIC(encoding=3, mime="image/png", type=4, desc="back", data=PNG_BYTES))
+    tags.save(mp3_path)
+
+    assert TagClient().read_picture(mp3_path) == JPEG_BYTES
+
+
+def test_reads_first_m4a_picture(m4a_path):
+    assert TagClient().read_picture(m4a_path) is None
+
+    audio = MP4(m4a_path)
+    audio["covr"] = [MP4Cover(PNG_BYTES, imageformat=MP4Cover.FORMAT_PNG)]
+    audio.save()
+
+    assert TagClient().read_picture(m4a_path) == PNG_BYTES
+
+
+def test_read_picture_errors(tmp_path):
+    with pytest.raises(AudioFileNotFoundError):
+        TagClient().read_picture(tmp_path / "gone.m4a")
+    unsupported = tmp_path / "song.wav"
+    unsupported.write_bytes(b"RIFF")
+    with pytest.raises(UnsupportedAudioFormatError):
+        TagClient().read_picture(unsupported)
+    invalid = tmp_path / "song.m4a"
+    invalid.write_bytes(b"not an mp4")
+    with pytest.raises(TagReadError):
+        TagClient().read_picture(invalid)

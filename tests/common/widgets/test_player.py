@@ -4,6 +4,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+from PySide6.QtGui import QPixmap
 from PySide6.QtMultimedia import QMediaPlayer
 from PySide6.QtWidgets import QApplication
 
@@ -125,3 +126,35 @@ def test_replaying_the_same_song_keeps_the_seek_bar_length(tmp_path, make_song):
 
     assert player._seek_slider.maximum() > 0
     player.stop()
+
+
+def test_load_file_shows_a_file_not_in_itunes_without_playing_it(tmp_path, make_song):
+    path = write_silent_wav(tmp_path / "new.wav", seconds=1)
+    player = PlayerWidget(ArtworkCache(tmp_path))  # navigation enabled, yet off for files
+    player._volume_slider.setValue(0)
+    player.play(make_song(1))
+    current_songs = []
+    player.currentSongChanged.connect(current_songs.append)
+
+    player.load_file(path, "New song", "Band – ", QPixmap(8, 8))
+    QApplication.processEvents()
+
+    assert player.current_song() is None
+    assert current_songs == [None]
+    assert (player._title_label.text(), player._details_label.text()) == ("New song", "Band – ")
+    assert player._play_pause_button.isEnabled()
+    assert not player._next_button.isEnabled() and not player._previous_button.isEnabled()
+    assert player._media_player.playbackState() == QMediaPlayer.PlaybackState.StoppedState
+
+    player.toggle_play_pause()  # plays a file although no Song is loaded
+    assert wait_until(lambda: player._media_player.playbackState() == QMediaPlayer.PlaybackState.PlayingState)
+    player.stop()
+    assert player._title_label.text() == "Not playing"
+
+
+def test_toggle_does_nothing_without_a_song_or_file(tmp_path):
+    player = PlayerWidget(ArtworkCache(tmp_path))
+
+    player.toggle_play_pause()
+
+    assert player._media_player.playbackState() == QMediaPlayer.PlaybackState.StoppedState
