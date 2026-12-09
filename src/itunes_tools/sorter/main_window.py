@@ -590,18 +590,19 @@ class MainWindow(QMainWindow):
         if not group_names:
             self._show_message("There are no groups yet; add one with 'Add group'.")
             return
-        group_name = ask_group(self, group_names)
-        if group_name is None:
-            return
         song_indexes = self._song_view.selected_songs_for(song_index)
-        group_row = self._song_model.group_row(group_name)
-        assert group_row is not None, "the dialog offers existing group names only"
         # Described before the move, which makes the indexes stale.
         if len(song_indexes) == 1:
             song: Song = song_indexes[0].data(SongRole)
-            message = f"Moved {song.name!r} to the group {group_name!r}."
+            moved_description = repr(song.name)
         else:
-            message = f"Moved {len(song_indexes)} songs to the group {group_name!r}."
+            moved_description = f"{len(song_indexes)} songs"
+        group_name = ask_group(self, group_names, moved_description)
+        if group_name is None:
+            return
+        group_row = self._song_model.group_row(group_name)
+        assert group_row is not None, "the dialog offers existing group names only"
+        message = f"Moved {moved_description} to the group {group_name!r}."
         group_index = self._song_model.index(group_row, 0)
         self._song_model.move_items(song_indexes, group_index, self._song_model.rowCount(group_index))
         self._show_message(message)

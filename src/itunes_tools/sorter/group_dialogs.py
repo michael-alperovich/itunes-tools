@@ -1,5 +1,6 @@
 """Small dialogs for groups (UC-7): picking a group by searching its name, and choosing years for season groups."""
 
+import html
 from datetime import date
 
 from PySide6.QtCore import QSortFilterProxyModel, QStringListModel, Qt, Slot
@@ -7,6 +8,7 @@ from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QFormLayout,
+    QLabel,
     QLineEdit,
     QListView,
     QSpinBox,
@@ -16,6 +18,7 @@ from PySide6.QtWidgets import (
 
 FIRST_SEASON_YEAR = 1900
 LAST_SEASON_YEAR = 2100
+VISIBLE_GROUP_ROWS = 30
 
 
 class GroupPickerDialog(QDialog):
@@ -25,9 +28,17 @@ class GroupPickerDialog(QDialog):
     double-clicking a name takes it at once.
     """
 
-    def __init__(self, group_names: list[str], parent: QWidget | None = None):
+    def __init__(self, group_names: list[str], moved_description: str, parent: QWidget | None = None):
+        """
+        :param group_names: the names to pick from.
+        :param moved_description: what is being moved, such as a song name, shown above the search box.
+        """
         super().__init__(parent)
         self.setWindowTitle("Move to group")
+
+        moved_label = QLabel(f"Move <b>{html.escape(moved_description)}</b> to the group:")
+        moved_label.setTextFormat(Qt.TextFormat.RichText)
+        moved_label.setWordWrap(True)
 
         self._search_box = QLineEdit()
         self._search_box.setPlaceholderText("Search groups")
@@ -40,12 +51,17 @@ class GroupPickerDialog(QDialog):
         self._filter_model.setFilterCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
         self._names_view = QListView()
         self._names_view.setModel(self._filter_model)
+        # Tall enough for about VISIBLE_GROUP_ROWS names, so most groups show without scrolling.
+        row_height = self._names_view.sizeHintForRow(0) if group_names else self.fontMetrics().height()
+        frame = 2 * self._names_view.frameWidth()
+        self._names_view.setMinimumHeight(VISIBLE_GROUP_ROWS * row_height + frame)
 
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
 
         layout = QVBoxLayout(self)
+        layout.addWidget(moved_label)
         layout.addWidget(self._search_box)
         layout.addWidget(self._names_view)
         layout.addWidget(buttons)
@@ -77,9 +93,9 @@ class GroupPickerDialog(QDialog):
             super().accept()
 
 
-def ask_group(parent: QWidget | None, group_names: list[str]) -> str | None:
+def ask_group(parent: QWidget | None, group_names: list[str], moved_description: str) -> str | None:
     """Show a ``GroupPickerDialog``; return the picked group name, or ``None`` if the user cancelled."""
-    dialog = GroupPickerDialog(group_names, parent)
+    dialog = GroupPickerDialog(group_names, moved_description, parent)
     if dialog.exec() != QDialog.DialogCode.Accepted:
         return None
     return dialog.chosen_name()
