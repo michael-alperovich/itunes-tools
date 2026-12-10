@@ -154,7 +154,7 @@ Run it from the repository root (see *Setup* below):
 uv run --directory src python -m itunes_tools.librarian
 ```
 
-So far it only displays (UC-9, UC-10); nothing is written to iTunes or to files:
+So far it only displays (UC-9 to UC-11); nothing is written to iTunes or to files:
 
 - **Load playlist** lists the iTunes playlists and loads the chosen one as the queue, caching its artwork
   like the sorter. The queue control shows the playlist name and the position `n / N`; the arrows move to
@@ -162,6 +162,10 @@ So far it only displays (UC-9, UC-10); nothing is written to iTunes or to files:
 - **Load folder** loads the `.m4a` and `.mp3` files directly in a folder of new songs, oldest date modified
   first; subfolders (such as `__itunes-tools-added__`) are skipped. These files are not in iTunes, so the
   iTunes fields show the file's own tags, and a file without a title tag is listed by its file name.
+- **Load library queue** re-scans the whole library through iTunes, reading every song's file too, and
+  queues the songs to adopt: grey and yellow ones (see below), oldest date added first, with their artwork
+  cached. The messages pane shows the scan's progress; it takes a few seconds for a thousand songs, more
+  the first time, while the artwork cache fills.
 - The **song view** shows the artwork, the iTunes fields, the file's own information read with `mutagen`
   (format, codec, bitrate, sample rate, duration, pictures, and every tag frame, including comments and
   tracking data), and the iLibrarian metadata kept in the song's comment.

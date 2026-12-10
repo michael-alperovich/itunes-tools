@@ -77,3 +77,13 @@ def test_export_artwork_writes_an_image(live_client, live_playlist, tmp_path):
     assert exported is not None
     assert exported.parent == tmp_path
     assert exported.stat().st_size > 0
+
+
+def test_library_songs_have_existing_locations(live_client):
+    # The whole library is read, so this takes a few seconds.
+    songs = live_client.list_library_songs()
+
+    assert songs, "Expected a library with songs"
+    locations = [song.location for song in songs if song.location is not None]
+    assert locations, "Expected at least one song with a file"
+    assert all(location.is_file() for location in locations)

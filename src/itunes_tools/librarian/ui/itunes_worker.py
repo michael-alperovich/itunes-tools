@@ -11,7 +11,9 @@ from itunes_tools.common.artwork_cache import ArtworkCache
 from itunes_tools.common.exceptions import ItunesClientError
 from itunes_tools.common.itunes_client import ItunesClient
 from itunes_tools.common.logger import get_logger
+from itunes_tools.common.tags import TagClient
 from itunes_tools.librarian.exceptions import LibrarianError
+from itunes_tools.librarian.library_queue import load_library_queue
 from itunes_tools.librarian.song_queue import load_playlist_queue
 
 logger = get_logger(__name__)
@@ -32,9 +34,14 @@ class LibrarianItunesWorker(QObject):
     progress = Signal(str)  # a message for the user
     failed = Signal(str)  # a message for the user
 
-    def __init__(self, artwork_cache: ArtworkCache, parent: QObject | None = None):
+    def __init__(self, artwork_cache: ArtworkCache, tag_client: TagClient, parent: QObject | None = None):
+        """
+        :param tag_client: Reads song files during the library scan. It keeps no state, so the window may
+            share its own.
+        """
         super().__init__(parent)
         self._artwork_cache = artwork_cache
+        self._tag_client = tag_client
         self._client: ItunesClient | None = None
 
     @Slot()
@@ -64,6 +71,20 @@ class LibrarianItunesWorker(QObject):
         except Exception:
             logger.exception("Unexpected error while loading playlist %r", playlist_name)
             self.failed.emit(f"Unexpected error while loading {playlist_name!r}; see the log for details.")
+            return
+        self.queueLoaded.emit(queue)
+
+    @Slot()
+    def loadLibraryQueue(self) -> None:
+        """Re-scan the library, emitting progress messages, and emit the queue of songs to adopt, or ``failed``."""
+        try:
+            queue = load_library_queue(self._get_client(), self._tag_client, self._artwork_cache, self.progress.emit)
+        except LibrarianError as error:
+            self.failed.emit(str(error))
+            return
+        except Exception:
+            logger.exception("Unexpected error while loading the library queue")
+            self.failed.emit("Unexpected error while loading the library queue; see the log for details.")
             return
         self.queueLoaded.emit(queue)
 

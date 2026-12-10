@@ -23,10 +23,12 @@ FOLDER_QUEUE_SUFFIXES = (M4A_SUFFIX, MP3_SUFFIX)
 
 
 class QueueKind(StrEnum):
-    """Where a queue's songs come from. The library queue follows with UC-11."""
+    """Where a queue's songs come from."""
 
     PLAYLIST = "playlist"
     FOLDER = "folder"
+    LIBRARY = "library"
+    """Library songs with missing or mutated metadata (``library_queue.load_library_queue``)."""
 
 
 class SongFile(BaseModel):

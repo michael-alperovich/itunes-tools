@@ -2,6 +2,7 @@ import os
 from pathlib import Path
 
 import pytest
+from PySide6.QtCore import QEventLoop, QTimer
 
 from itunes_tools.common.artwork_cache import ArtworkCache
 from itunes_tools.common.song_tags import SongTags
@@ -92,3 +93,27 @@ def test_missing_folder_is_reported(window, tmp_path):
 
     assert "Error: There is no folder" in window._messages.toPlainText()
     assert window.queue_control._position_label.text() == "0 / 0"
+
+
+def test_library_queue_is_loaded_by_the_worker_while_itunes_actions_are_disabled(
+    fake_itunes, make_com_track, window, fake_tag_client, make_file_info
+):
+    location = Path(r"D:\Music\Not managed.m4a")
+    fake_itunes.set_library_tracks(make_com_track(0, 1, name="Not managed", location=str(location)))
+    fake_tag_client.results[location] = make_file_info(location)
+    # Run the event loop until the worker ends its job (or a timeout). The window received the queue first,
+    # since its slot was connected first.
+    event_loop = QEventLoop()
+    window._worker.queueLoaded.connect(event_loop.quit)
+    window._worker.failed.connect(event_loop.quit)
+    QTimer.singleShot(5000, event_loop.quit)
+
+    window.load_library_queue_action.trigger()
+
+    assert not window.load_library_queue_action.isEnabled()
+    assert not window.load_playlist_action.isEnabled()
+    event_loop.exec()
+    assert window.windowTitle() == "iLibrarian – Library: songs to adopt"
+    assert window.song_view.itunes_block.value("Name") == "Not managed"
+    assert "Scanned 1 / 1 songs." in window._messages.toPlainText()
+    assert window.load_library_queue_action.isEnabled()

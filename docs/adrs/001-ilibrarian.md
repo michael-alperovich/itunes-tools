@@ -140,8 +140,10 @@ The queue is a snapshot built when it is loaded (or when the state file is loade
 - **iTunes playlist:** its songs in playlist order.
 - **Folder:** audio files (`.m4a`, `.mp3`) directly in the folder, oldest *date modified* first.
   Subfolders, including `__itunes-tools-added__`, are not included.
-- **Library songs with missing or mutated metadata:** grey or yellow songs (D5), found through the library
-  index (D12), oldest *Date Added* first. This is the adoption path for the existing library; an adopted
+- **Library songs with missing or mutated metadata:** grey or yellow songs (D5), found by re-scanning the
+  whole library through COM and reading every song's file, so the status is the full D5 status, picture
+  included; oldest *Date Added* first. It does not use the library index (D12), which cannot see picture
+  changes without reading files. This is the adoption path for the existing library; an adopted
   song goes to the end of ROOT on its first save (D3).
 
 The queue control shows the source name, the position (n / N), previous and next buttons, and a search box
@@ -183,7 +185,8 @@ Backups are removed manually.
 
 `common/library_index.py` reads `ITUNES_LIBRARY_XML` (no COM, no file access) into an index of songs by
 persistent ID with name, artist, album, album artist, comment (hence iLB metadata) and location. It serves
-the library queue (D7), the album picture lookup (D15) and the typo and duplicate checks (D14). iTunes
+the album picture lookup (D15) and the typo and duplicate checks (D14); the library queue re-scans through
+COM instead (D7). iTunes
 rewrites the XML shortly after changes; iLibrarian updates its in-memory index after its own saves.
 
 ### D13 – Online metadata providers
@@ -364,8 +367,8 @@ so each step stays reviewable in `git diff` before it is committed to the branch
 
 | PR | Domain                      | Use cases    | Introduces                                                                          |
 |----|-----------------------------|--------------|-------------------------------------------------------------------------------------|
-| 1  | Read-only display           | UC-9 – UC-12 | Qt-free process layer and its fake clients for tests (D18), window, queue model and control, song view, player reuse, `common/tags.py` (reading, `mutagen`), `IlbMetadata` (reading), `common/library_index.py`, state file |
-| 2  | Editing and custom metadata | UC-13 – UC-19 | Writing through COM and `mutagen`, iLB metadata writing, import, ROOT, playlists, tag cleanup, backups, artwork; library contract updates (D6) |
+| 1  | Read-only display           | UC-9 – UC-12 | Qt-free process layer and its fake clients for tests (D18), window, queue model and control, song view, player reuse, `common/tags.py` (reading, `mutagen`), `IlbMetadata` (reading), state file |
+| 2  | Editing and custom metadata | UC-13 – UC-19 | Writing through COM and `mutagen`, iLB metadata writing, import, ROOT, playlists, tag cleanup, backups, artwork, `common/library_index.py` (album lookup); library contract updates (D6) |
 | 3  | Online lookup               | UC-20, UC-21 | `common/providers/`, `CandidateMatcher`, cache, `httpx`, `rapidfuzz`                |
 | 4  | Warnings                    | UC-22, UC-23 | Check framework, warnings panel, `common/audio.py` (ffmpeg duration)                 |
 | 5  | Song file changes           | UC-24 – UC-26 | File replacement, editor window, waveform drawing, ffmpeg processing               |

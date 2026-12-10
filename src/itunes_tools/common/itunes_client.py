@@ -86,6 +86,16 @@ class ItunesClient:
                 tracks=[self._song_from_com(track_com) for track_com in playlist_com.Tracks],
             )
 
+    def list_library_songs(self) -> list[Song]:
+        """Return every song of the library, in library order.
+
+        Reads each track through COM, so it takes a few seconds for a library of about a thousand songs.
+
+        :raises ItunesComError: if a COM call to iTunes fails.
+        """
+        with _com_errors_as_client_errors("read the library's songs"):
+            return [self._song_from_com(track_com) for track_com in self._itunes_app.LibraryPlaylist.Tracks]
+
     def create_playlist(self, name: str, track_ids: list[ItunesPersistentID]) -> Playlist:
         """Create a new playlist holding the given tracks in the given order.
 

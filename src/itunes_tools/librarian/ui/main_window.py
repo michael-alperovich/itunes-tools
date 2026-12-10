@@ -1,11 +1,11 @@
 """iLibrarian's main window: one song at a time from a queue (ADR 001).
 
 Top to bottom: the toolbar, the queue control, the metadata status, the player, the song view and the
-messages pane. *Load playlist* (UC-9) and *Load folder* (UC-10) work; the library queue, the state file and
-editing follow in later plans. The warnings panel replaces the messages pane with PR 4.
+messages pane. *Load playlist* (UC-9), *Load folder* (UC-10) and *Load library queue* (UC-11) work; the
+state file and editing follow in later plans. The warnings panel replaces the messages pane with PR 4.
 
-iTunes work (listing playlists, loading one) runs in ``LibrarianItunesWorker`` on its own thread, one job
-at a time. File work is local and quick, so it runs here, in the UI thread: reading a song's file when the
+iTunes work (listing playlists, loading one, re-scanning the library) runs in ``LibrarianItunesWorker`` on
+its own thread, one job at a time. The library scan also reads every song's file, in that same thread. File work is local and quick, so it runs here, in the UI thread: reading a song's file when the
 song is shown, and reading the tags of a folder's few new songs when the folder is loaded.
 
 The player plays only the current song and stops at its end: its *Next* and *Previous* buttons are
@@ -53,6 +53,7 @@ class MainWindow(QMainWindow):
     # calling the worker's slots directly would run them here, in the UI thread.
     _listPlaylistsRequested = Signal()
     _loadPlaylistRequested = Signal(str)
+    _loadLibraryQueueRequested = Signal()
 
     def __init__(self, artwork_cache: ArtworkCache | None = None, tag_client: TagClient | None = None) -> None:
         """
@@ -83,7 +84,8 @@ class MainWindow(QMainWindow):
         self._connect_widgets()
         self._start_worker()
         self._show_message(
-            "Ready. Use 'Load playlist' to step through an iTunes playlist, or 'Load folder' for new songs."
+            "Ready. Use 'Load playlist' to step through an iTunes playlist, 'Load folder' for new songs, or "
+            "'Load library queue' for library songs to adopt."
         )
 
     # --- Layout -------------------------------------------------------------------------------------
@@ -111,6 +113,15 @@ class MainWindow(QMainWindow):
         self.load_folder_action.setStatusTip(tooltip)
         self.load_folder_action.triggered.connect(self._on_load_folder_triggered)
         toolbar.addAction(self.load_folder_action)
+
+        tooltip = "Re-scan the iTunes library and queue the songs not managed yet or changed outside iLibrarian"
+        self.load_library_queue_action = QAction(
+            self.style().standardIcon(QStyle.StandardPixmap.SP_BrowserReload), "Load library queue", self
+        )
+        self.load_library_queue_action.setToolTip(tooltip)
+        self.load_library_queue_action.setStatusTip(tooltip)
+        self.load_library_queue_action.triggered.connect(self._on_load_library_queue_triggered)
+        toolbar.addAction(self.load_library_queue_action)
 
     def _create_central_widget(self) -> QWidget:
         # The song view scrolls when the window is smaller than its blocks.
@@ -144,12 +155,13 @@ class MainWindow(QMainWindow):
         """Create the iTunes worker in its own thread, running for the window's lifetime."""
         self._worker_thread = QThread(self)
         # No parent: an object with a parent cannot be moved to another thread.
-        self._worker = LibrarianItunesWorker(self._artwork_cache)
+        self._worker = LibrarianItunesWorker(self._artwork_cache, self._tag_client)
         self._worker.moveToThread(self._worker_thread)
         self._worker_thread.finished.connect(self._worker.deleteLater)
 
         self._listPlaylistsRequested.connect(self._worker.listPlaylists)
         self._loadPlaylistRequested.connect(self._worker.loadPlaylist)
+        self._loadLibraryQueueRequested.connect(self._worker.loadLibraryQueue)
         self._worker.playlistsListed.connect(self._on_playlists_listed)
         self._worker.queueLoaded.connect(self.show_queue)
         self._worker.progress.connect(self._show_message)
@@ -171,6 +183,7 @@ class MainWindow(QMainWindow):
         """Mark whether a worker job runs, disabling the iTunes actions meanwhile."""
         self._itunes_busy = busy
         self.load_playlist_action.setEnabled(not busy)
+        self.load_library_queue_action.setEnabled(not busy)
 
     @Slot(str)
     def _on_worker_failed(self, message: str) -> None:
@@ -192,6 +205,13 @@ class MainWindow(QMainWindow):
             self._set_itunes_busy(False)
             return
         self._loadPlaylistRequested.emit(playlist_name)
+
+    # --- Load library queue -------------------------------------------------------------------------
+
+    @Slot()
+    def _on_load_library_queue_triggered(self) -> None:
+        self._set_itunes_busy(True)  # one job at a time; cleared when the queue arrives or loading fails
+        self._loadLibraryQueueRequested.emit()
 
     # --- Load folder --------------------------------------------------------------------------------
 

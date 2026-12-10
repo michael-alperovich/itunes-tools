@@ -203,6 +203,31 @@ def test_get_playlist_by_id_raises_for_unknown_id(fake_itunes, make_com_playlist
     assert error_info.value.persistent_id == ItunesPersistentID(high=9, low=9)
 
 
+def test_list_library_songs_returns_every_library_track_in_order(fake_itunes, make_com_track):
+    fake_itunes.set_library_tracks(*(make_com_track(1, index, name=f"Track {index}") for index in (3, 1, 2)))
+
+    songs = ItunesClient().list_library_songs()
+
+    assert [song.name for song in songs] == ["Track 3", "Track 1", "Track 2"]
+    assert songs[0].id == ItunesPersistentID(high=1, low=3)
+
+
+def test_list_library_songs_returns_empty_list_for_empty_library(fake_itunes):
+    assert ItunesClient().list_library_songs() == []
+
+
+def test_list_library_songs_com_error_is_raised_as_client_error(fake_itunes, make_com_track):
+    fake_itunes.set_library_tracks(make_com_track(3, 4))
+
+    def raise_com_error(com_object):
+        raise OPERATION_UNAVAILABLE
+
+    fake_itunes.GetITObjectPersistentIDs = raise_com_error
+
+    with pytest.raises(ItunesComError, match="read the library's songs"):
+        ItunesClient().list_library_songs()
+
+
 def test_create_playlist_adds_tracks_in_the_given_order(fake_itunes, com_cast_to, make_com_track):
     tracks = [make_com_track(1, index, name=f"Track {index}") for index in (1, 2, 3)]
     fake_itunes.set_library_tracks(*tracks)
