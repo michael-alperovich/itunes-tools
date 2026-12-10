@@ -63,7 +63,9 @@ class SongListModel(QAbstractItemModel):
         # Top-level row of each group, by group key; rebuilt after every change of the top level.
         self._group_rows: dict[int, int] = {}
         self._artwork_pixmaps: dict[ItunesPersistentID, QPixmap] = {}
-        self._playing_song_id: ItunesPersistentID | None = None
+        # The row of the playing song, invalid when none. A row rather than a song ID, since a playlist
+        # may hold the same song twice; persistent, so it follows the row when songs move.
+        self._playing_row = QPersistentModelIndex()
 
     # --- Content ------------------------------------------------------------------------------------
 
@@ -272,22 +274,30 @@ class SongListModel(QAbstractItemModel):
 
     # --- Playback -----------------------------------------------------------------------------------
 
-    def set_playing_song(self, song_id: ItunesPersistentID | None) -> None:
-        """Mark the song shown as playing (``IsPlayingRole``), or none. Only the affected rows repaint."""
-        old_index = self._index_of_song(self._playing_song_id)
-        self._playing_song_id = song_id
-        new_index = self._index_of_song(song_id)
-        for index in (old_index, new_index):
-            if index.isValid():
-                self.dataChanged.emit(index, index, [IsPlayingRole])
+    def set_playing_row(self, index: ModelIndex) -> None:
+        """Mark the song row at ``index`` as playing (``IsPlayingRole``), or none for an invalid index.
+
+        Only the affected rows repaint. The mark stays on that row while songs move, and is cleared when
+        the whole list is replaced (``set_items``).
+        """
+        old_index = QModelIndex(self._playing_row)
+        self._playing_row = QPersistentModelIndex(index)
+        for changed_index in (old_index, QModelIndex(self._playing_row)):
+            if changed_index.isValid():
+                self.dataChanged.emit(changed_index, changed_index, [IsPlayingRole])
 
     def playing_position(self) -> int | None:
-        """Return the flat position (in ``songs()``) of the song marked as playing, or ``None``."""
-        if self._playing_song_id is None:
+        """Return the flat position (in ``songs()``) of the row marked as playing, or ``None``."""
+        if not self._playing_row.isValid():
             return None
-        for position, song in enumerate(self.songs()):
-            if song.id == self._playing_song_id:
-                return position
+        playing_top_row = self.top_level_row(self._playing_row)
+        position = 0
+        for row, item in enumerate(self._items):
+            if row == playing_top_row:
+                if self._playing_row.internalId() == TOP_LEVEL_ID:
+                    return position
+                return position + self._playing_row.row()  # a song inside a group: add its row there
+            position += len(item.songs) if isinstance(item, SongGroup) else 1
         return None
 
     def index_at_position(self, position: int) -> QModelIndex:
@@ -336,7 +346,7 @@ class SongListModel(QAbstractItemModel):
         item = self._item(index)
         if isinstance(item, SongGroup):
             return self._group_data(item, role)
-        return self._song_data(item, role)
+        return self._song_data(item, index, role)
 
     def _group_data(self, group: SongGroup, role: int) -> Any:
         if role == Qt.ItemDataRole.DisplayRole:
@@ -347,7 +357,7 @@ class SongListModel(QAbstractItemModel):
             return len(group.songs)
         return None
 
-    def _song_data(self, song: Song, role: int) -> Any:
+    def _song_data(self, song: Song, index: ModelIndex, role: int) -> Any:
         if role == Qt.ItemDataRole.DisplayRole:
             return song.name
         if role == Qt.ItemDataRole.DecorationRole:
@@ -359,7 +369,7 @@ class SongListModel(QAbstractItemModel):
         if role == SongRole:
             return song
         if role == IsPlayingRole:
-            return song.id == self._playing_song_id
+            return self._playing_row == index
         if role == IsGroupRole:
             return False
         return None
@@ -386,19 +396,6 @@ class SongListModel(QAbstractItemModel):
 
     def _update_group_rows(self) -> None:
         self._group_rows = {id(item): row for row, item in enumerate(self._items) if isinstance(item, SongGroup)}
-
-    def _index_of_song(self, song_id: ItunesPersistentID | None) -> QModelIndex:
-        """Return the index of the song with ``song_id`` wherever it is, or an invalid index."""
-        if song_id is None:
-            return QModelIndex()
-        for row, item in enumerate(self._items):
-            if isinstance(item, SongGroup):
-                for child_row, song in enumerate(item.songs):
-                    if song.id == song_id:
-                        return self.index(child_row, 0, self.index(row, 0))
-            elif item.id == song_id:
-                return self.index(row, 0)
-        return QModelIndex()
 
     def _artwork_pixmap(self, song: Song) -> QPixmap:
         """Return the song's artwork scaled for a row, or an empty placeholder when there is none."""

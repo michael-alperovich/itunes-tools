@@ -312,7 +312,7 @@ def test_moved_rows_keep_their_persistent_indexes(make_model, songs):
 def test_playing_song_keeps_its_mark_when_moved(make_model, songs):
     model = make_model()
     model.set_items([songs[0], songs[1], SongGroup(name="G")])
-    model.set_playing_song(songs[0].id)
+    model.set_playing_row(top(model, 0))
 
     model.move_items([top(model, 0)], model.index(2, 0), 0)
 
@@ -366,25 +366,50 @@ def test_index_at_position_walks_into_groups(make_model, songs):
     assert not model.index_at_position(4).isValid()
 
 
-def test_set_playing_song_marks_only_that_song_and_repaints_old_and_new_rows(make_model, songs):
+def test_set_playing_row_marks_only_that_row_and_repaints_old_and_new_rows(make_model, songs):
     model = make_model()
     model.set_items([songs[0], SongGroup(name="G", songs=[songs[1]]), songs[2]])
-    model.set_playing_song(songs[0].id)
+    model.set_playing_row(top(model, 0))
     changed = []
     model.dataChanged.connect(lambda top_left, bottom_right, roles: changed.append(top_left.data()))
 
-    model.set_playing_song(songs[1].id)
+    model.set_playing_row(child(model, 1, 0))
 
     assert model.playing_position() == 1
-    assert model.index(0, 0, model.index(1, 0)).data(IsPlayingRole)
-    assert not model.index(0, 0).data(IsPlayingRole)
+    assert child(model, 1, 0).data(IsPlayingRole)
+    assert not top(model, 0).data(IsPlayingRole)
     assert sorted(changed) == ["A", "B"]
 
 
-def test_playing_position_is_none_without_a_playing_song_in_the_list(make_model, songs, make_song):
+def test_a_song_listed_twice_is_marked_playing_only_at_the_played_row(make_model, songs):
     model = make_model()
+    model.set_items([songs[0], songs[1], SongGroup(name="G", songs=[songs[2], songs[1]]), songs[3]])
+
+    model.set_playing_row(child(model, 2, 1))
+
+    assert model.playing_position() == 3
+    assert child(model, 2, 1).data(IsPlayingRole)
+    assert not top(model, 1).data(IsPlayingRole)
+
+
+def test_playing_position_is_none_without_a_playing_row(make_model, songs):
+    model = make_model()
+    model.set_items([songs[0]])
+    assert model.playing_position() is None
+
+    model.set_playing_row(top(model, 0))
+    model.set_playing_row(QModelIndex())
+
+    assert model.playing_position() is None
+    assert not top(model, 0).data(IsPlayingRole)
+
+
+def test_replacing_the_list_clears_the_playing_row(make_model, songs):
+    model = make_model()
+    model.set_items([songs[0]])
+    model.set_playing_row(top(model, 0))
+
     model.set_items([songs[0]])
 
     assert model.playing_position() is None
-    model.set_playing_song(make_song(99).id)
-    assert model.playing_position() is None
+    assert not top(model, 0).data(IsPlayingRole)

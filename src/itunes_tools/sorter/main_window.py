@@ -264,6 +264,9 @@ class MainWindow(QMainWindow):
 
     @Slot()
     def _on_import_triggered(self) -> None:
+        # Asked now rather than when the import ends, before any iTunes work starts.
+        if not self._confirm_unsaved_work():
+            return
         self._set_itunes_busy(True)  # one job at a time; cleared when the import ends
         self._listPlaylistsRequested.emit()
 
@@ -289,6 +292,8 @@ class MainWindow(QMainWindow):
 
     @Slot()
     def _on_open_triggered(self) -> None:
+        if not self._confirm_unsaved_work():
+            return
         # The dialog can only open in a folder that exists.
         SORTER_FOLDER.mkdir(parents=True, exist_ok=True)
         path_text, _selected_filter = QFileDialog.getOpenFileName(
@@ -302,6 +307,10 @@ class MainWindow(QMainWindow):
             sorter_file = load_sorter_file(path)
         except OSError as error:
             self._show_message(f"Error: could not read {path}: {error}")
+            return
+        except UnicodeDecodeError:
+            # Any file can be picked with the "All files" filter, such as an audio file.
+            self._show_message(f"Error: {path} is not a sorter file (not UTF-8 text).")
             return
         except yaml.YAMLError:
             logger.warning("Could not parse %s", path, exc_info=True)
@@ -433,9 +442,9 @@ class MainWindow(QMainWindow):
     @Slot(str, QModelIndex)
     def _on_row_action_triggered(self, action_name: str, index: QModelIndex) -> None:
         if action_name == PLAY_FROM_START:
-            self._player.play(index.data(SongRole))
+            self._play_row(index)
         elif action_name == PLAY_LAST_SECONDS:
-            self._player.play_last_seconds(index.data(SongRole))
+            self._play_row(index, last_seconds=True)
         elif action_name == MOVE_TO_GROUP:
             self._move_songs_to_group(index)
         elif action_name == RENAME_GROUP:
@@ -447,7 +456,9 @@ class MainWindow(QMainWindow):
 
     @Slot(object)
     def _on_current_song_changed(self, song: Song | None) -> None:
-        self._song_model.set_playing_song(song.id if song is not None else None)
+        # The playing row is marked by _play_row; here it is only cleared when the player stops.
+        if song is None:
+            self._song_model.set_playing_row(QModelIndex())
 
     @Slot()
     def _on_song_finished(self) -> None:
@@ -502,9 +513,24 @@ class MainWindow(QMainWindow):
             the song's group when it is collapsed.
         """
         index = self._song_model.index_at_position(position)
-        self._player.play(index.data(SongRole))
+        self._play_row(index)
         if scroll:
             self._song_view.scrollTo(index, QAbstractItemView.ScrollHint.PositionAtCenter)
+
+    def _play_row(self, index: QModelIndex, last_seconds: bool = False) -> None:
+        """Mark the song row at ``index`` as playing, then play its song.
+
+        The row, not the song, is marked, since a playlist may hold a song twice. It is marked first because
+        a song that cannot be played moves on to the next one at once, counting from the marked row.
+
+        :param last_seconds: Play only the end of the song (the row's quick play button).
+        """
+        self._song_model.set_playing_row(index)
+        song: Song = index.data(SongRole)
+        if last_seconds:
+            self._player.play_last_seconds(song)
+        else:
+            self._player.play(song)
 
     # --- Groups -------------------------------------------------------------------------------------
 
