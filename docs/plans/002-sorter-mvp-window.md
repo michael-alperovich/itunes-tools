@@ -2,7 +2,7 @@
 
 **Mode:** Default throughout (agent implements, developer reviews `git diff`; nothing committed).
 
-**Status:** Ready for review (tracked in [README.md](README.md)).
+**Status:** Complete (tracked in [README.md](README.md)).
 
 **Issues:** UC-1 (#1, open a playlist from iTunes), UC-4 (#4, view songs as a list). Lays out space for
 UC-5 (player), UC-6 (quick play actions) and UC-7 (groups) without implementing them.

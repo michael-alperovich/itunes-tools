@@ -2,7 +2,7 @@
 
 **Mode:** Default (agent implements, developer reviews `git diff`; nothing committed).
 
-**Status:** Ready for review (tracked in [README.md](README.md)).
+**Status:** Complete (tracked in [README.md](README.md)).
 
 **Issues:** UC-5 (#5, player widget), UC-6 (#6, quick play actions per song).
 

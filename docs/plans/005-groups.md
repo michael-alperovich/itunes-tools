@@ -2,7 +2,7 @@
 
 **Mode:** Default (agent implements, developer reviews `git diff`; nothing committed).
 
-**Status:** Ready for review (tracked in [README.md](README.md)).
+**Status:** Complete (tracked in [README.md](README.md)).
 
 **Issue:** UC-7 (#7, groups).
 
